@@ -1,5 +1,11 @@
 # Wall-panel firmware changelog
 
+## 2026-12-06
+
+- Show the current local date on the dashboard using the synchronized clock.
+
+- Route the ONX Matter build’s USB diagnostics through the board’s WCH UART bridge. The JC release continues to use native USB Serial/JTAG.
+
 ## 2026-12-05
 
 - Added the Matter release target for ONX3248G035 with the same IKEA lighting controls and USB screenshots as JC3248W535. Added a shared build check for both boards.

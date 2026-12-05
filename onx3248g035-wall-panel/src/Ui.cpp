@@ -46,6 +46,7 @@ lv_obj_t *bridgeCodeInput = nullptr;
 lv_obj_t *matterCodeInput = nullptr;
 #endif
 lv_obj_t *clockLabels[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+lv_obj_t *dateLabel = nullptr;
 lv_obj_t *wifiLabels[4] = {nullptr, nullptr, nullptr, nullptr};
 lv_obj_t *insideTempLabel = nullptr;
 lv_obj_t *outsideTempLabel = nullptr;
@@ -737,8 +738,8 @@ lv_obj_t *buildGeneral() {
 
   clockLabels[GENERAL] = label(screen, "14:32", &lv_font_montserrat_40, CREAM);
   lv_obj_set_pos(clockLabels[GENERAL], 16, 2);
-  lv_obj_t *date = label(screen, "Zaterdag 5 december", &lv_font_montserrat_14, CREAM);
-  lv_obj_set_pos(date, 17, 43);
+  dateLabel = label(screen, "Datum laden...", &lv_font_montserrat_14, CREAM);
+  lv_obj_set_pos(dateLabel, 17, 43);
   wifiLabels[GENERAL] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_24, CREAM);
   lv_obj_align(wifiLabels[GENERAL], LV_ALIGN_TOP_RIGHT, -15, 17);
 
@@ -1699,11 +1700,27 @@ void loadPage(int index) {
 }
 
 void updateClock() {
+  constexpr const char *weekdays[] = {
+      "Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag"};
+  constexpr const char *months[] = {
+      "januari", "februari", "maart", "april", "mei", "juni",
+      "juli", "augustus", "september", "oktober", "november", "december"};
+
   struct tm timeInfo;
-  char text[6] = "14:32";
-  if (getLocalTime(&timeInfo, 5)) strftime(text, sizeof(text), "%H:%M", &timeInfo);
+  char timeText[6] = "--:--";
+  if (getLocalTime(&timeInfo, 5)) {
+    strftime(timeText, sizeof(timeText), "%H:%M", &timeInfo);
+    if (dateLabel) {
+      char dateText[40];
+      snprintf(dateText, sizeof(dateText), "%s %d %s", weekdays[timeInfo.tm_wday],
+               timeInfo.tm_mday, months[timeInfo.tm_mon]);
+      if (strcmp(lv_label_get_text(dateLabel), dateText) != 0) {
+        lv_label_set_text(dateLabel, dateText);
+      }
+    }
+  }
   for (lv_obj_t *clock : clockLabels) {
-    if (clock) lv_label_set_text(clock, text);
+    if (clock) lv_label_set_text(clock, timeText);
   }
 }
 }  // namespace

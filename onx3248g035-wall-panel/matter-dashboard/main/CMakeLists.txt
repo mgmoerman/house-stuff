@@ -38,7 +38,7 @@ idf_component_register(SRCS ${sources} INCLUDE_DIRS ${headers}
 target_link_options(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=dns_clear_cache" "-Wl,-u,__wrap_dns_clear_cache")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
-    PANEL_MATTER_LIGHTING=1 ${board_definition} BOARD_HAS_PSRAM ARDUINO_USB_MODE=1 ARDUINO_USB_CDC_ON_BOOT=1
+    PANEL_MATTER_LIGHTING=1 ${board_definition} BOARD_HAS_PSRAM
     LV_CONF_SKIP LV_MEM_CUSTOM=1 LV_COLOR_DEPTH=16 LV_COLOR_16_SWAP=0
     LV_MEM_CUSTOM_INCLUDE="PanelLvMemory.h"
     LV_MEM_CUSTOM_ALLOC=panelLvAlloc LV_MEM_CUSTOM_REALLOC=panelLvRealloc
