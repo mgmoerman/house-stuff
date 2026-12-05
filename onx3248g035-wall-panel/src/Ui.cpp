@@ -1026,7 +1026,7 @@ void updateLightTiles() {
     auto *power = lv_slider_create(tile);
     lv_obj_set_size(power, 41, 18);
     lv_obj_align(power, LV_ALIGN_BOTTOM_RIGHT, -19, -9);
-    lv_obj_set_ext_click_area(power, 6);
+    lv_obj_set_ext_click_area(power, 12);
     lv_obj_set_style_bg_color(power, AMBER, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(power, CREAM, LV_PART_KNOB);
     lv_slider_set_range(power, 0, 1);
