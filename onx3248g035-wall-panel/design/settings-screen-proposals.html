@@ -1,0 +1,87 @@
+<style>
+  #settings-proposals { --cream:#fff0d6; --ink:#351507; --brown:#2a0d06; --deep:#180704; --orange:#b94b20; --olive:#565c2d; --sand:#e1bd8c; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  #settings-proposals .stage { min-height: 570px; display:grid; place-items:center; padding:16px 0 52px; }
+  #settings-proposals .screen { width:320px; height:480px; position:relative; overflow:hidden; border-radius:22px; color:var(--cream); background:radial-gradient(circle at 75% 15%,#4a1b0d 0,transparent 34%),linear-gradient(145deg,var(--brown),var(--deep)); box-shadow:0 20px 55px rgba(0,0,0,.35); }
+  #settings-proposals .screen:after { content:""; position:absolute; inset:0; pointer-events:none; opacity:.11; background-image:repeating-linear-gradient(115deg,transparent 0 3px,rgba(255,255,255,.07) 4px); mix-blend-mode:soft-light; }
+  #settings-proposals .head { height:54px; display:flex; align-items:center; gap:10px; padding:0 14px; font-size:19px; font-weight:500; position:relative; z-index:1; }
+  #settings-proposals .head .back { font-size:32px; line-height:1; }
+  #settings-proposals .head .rule { width:2px; height:30px; background:#efad54; }
+  #settings-proposals .head .time { margin-left:auto; font-size:18px; }
+  #settings-proposals .head svg { width:21px; height:21px; color:#c75a2d; }
+  #settings-proposals .content { padding:7px; position:relative; z-index:1; }
+  #settings-proposals .grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  #settings-proposals .tile { height:129px; border:0; border-radius:16px; padding:14px 12px; text-align:left; display:flex; flex-direction:column; justify-content:space-between; color:var(--cream); background:linear-gradient(145deg,#8e361b,#b84d22); box-shadow:inset 0 1px rgba(255,255,255,.25),0 4px 10px rgba(0,0,0,.2); }
+  #settings-proposals .tile.olive { background:linear-gradient(145deg,#666b36,#434923); }
+  #settings-proposals .tile.sand { color:var(--ink); background:linear-gradient(145deg,#f0d2a7,#c99b66); }
+  #settings-proposals .tile svg { width:38px; height:38px; stroke-width:1.55; }
+  #settings-proposals .tile strong { display:block; font-size:18px; font-weight:500; }
+  #settings-proposals .tile small { display:block; font-size:12px; opacity:.78; margin-top:3px; }
+  #settings-proposals .diag { height:86px; margin-top:7px; border-radius:16px; padding:13px 15px; display:flex; align-items:center; gap:14px; color:var(--cream); background:linear-gradient(145deg,#5b5f30,#3d411e); }
+  #settings-proposals .diag svg { width:38px; height:38px; }
+  #settings-proposals .diag strong { font-size:18px; font-weight:500; }
+  #settings-proposals .diag small { display:block; opacity:.75; margin-top:3px; }
+  #settings-proposals .chev { margin-left:auto; font-size:28px; }
+  #settings-proposals .dots { position:absolute; bottom:14px; left:0; right:0; display:flex; justify-content:center; gap:9px; }
+  #settings-proposals .dots i { width:8px; height:8px; border-radius:50%; background:#8d5937; }
+  #settings-proposals .dots i:last-child { background:var(--cream); }
+  #settings-proposals .list { display:grid; gap:8px; }
+  #settings-proposals .row { height:76px; border-radius:16px; display:flex; align-items:center; gap:14px; padding:0 14px; background:linear-gradient(145deg,#6a6e39,#444923); box-shadow:inset 0 1px rgba(255,255,255,.2); }
+  #settings-proposals .row:nth-child(even) { color:var(--ink); background:linear-gradient(145deg,#efd0a4,#c89a66); }
+  #settings-proposals .row:nth-child(3) { color:var(--cream); background:linear-gradient(145deg,#a8411e,#7b2e17); }
+  #settings-proposals .row svg { width:34px; height:34px; }
+  #settings-proposals .row strong { font-size:18px; font-weight:500; }
+  #settings-proposals .row small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  #settings-proposals .status { height:112px; border-radius:16px; padding:14px; display:grid; grid-template-columns:48px 1fr; gap:0 12px; align-items:center; background:linear-gradient(145deg,#a8421e,#7a2c15); }
+  #settings-proposals .status svg { width:42px; height:42px; }
+  #settings-proposals .status strong { font-size:18px; font-weight:500; }
+  #settings-proposals .status small { display:block; opacity:.8; margin-top:3px; }
+  #settings-proposals .compact { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:7px; }
+  #settings-proposals .compact .tile { height:107px; }
+  @media(max-width:390px){#settings-proposals .stage{padding-left:0;padding-right:0}#settings-proposals .screen{border-radius:16px}}
+</style>
+<div id="settings-proposals" class="viz-carousel viz-dotted-background" aria-label="Voorstellen voor het instellingenscherm" data-previous-label="Vorige" data-next-label="Volgende">
+  <section data-variant="Tegeloverzicht" aria-label="Instellingen als warm tegeloverzicht">
+    <div class="stage"><div class="screen">
+      <div class="head"><span class="back">‹</span><span class="rule"></span><span>Instellingen</span><span class="time">19:42</span><i data-lucide="wifi" aria-hidden="true"></i></div>
+      <div class="content">
+        <div class="grid">
+          <button class="tile" type="button"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span><strong>Algemeen</strong><small>Wifi, scherm en beheer</small></span></button>
+          <button class="tile olive" type="button"><i data-lucide="database" aria-hidden="true"></i><span><strong>Bronnen</strong><small>InfluxDB en grafieken</small></span></button>
+          <button class="tile sand" type="button"><i data-lucide="cable" aria-hidden="true"></i><span><strong>Extern</strong><small>1-Wire en GPIO</small></span></button>
+          <button class="tile" type="button"><i data-lucide="sun-moon" aria-hidden="true"></i><span><strong>Weergave</strong><small>Dag, nacht en helderheid</small></span></button>
+        </div>
+        <div class="diag"><i data-lucide="activity" aria-hidden="true"></i><span><strong>Diagnose</strong><small>Netwerk, temperatuur en geheugen</small></span><span class="chev">›</span></div>
+      </div>
+      <div class="dots"><i></i><i></i><i></i><i></i></div>
+    </div></div>
+  </section>
+  <section data-variant="Rustige lijst" aria-label="Instellingen als rustige lijst" hidden>
+    <div class="stage"><div class="screen">
+      <div class="head"><span class="back">‹</span><span class="rule"></span><span>Instellingen</span><span class="time">19:42</span><i data-lucide="wifi" aria-hidden="true"></i></div>
+      <div class="content"><div class="list">
+        <div class="row"><i data-lucide="sliders-horizontal"></i><span><strong>Algemeen</strong><small>Wifi, remote beheer en apparaat</small></span><span class="chev">›</span></div>
+        <div class="row"><i data-lucide="database"></i><span><strong>Bronnen</strong><small>InfluxDB, buckets en velden</small></span><span class="chev">›</span></div>
+        <div class="row"><i data-lucide="cable"></i><span><strong>Externe connectiviteit</strong><small>1-Wire sensor en GPIO</small></span><span class="chev">›</span></div>
+        <div class="row"><i data-lucide="sun-moon"></i><span><strong>Weergave</strong><small>Helderheid en dag/nacht</small></span><span class="chev">›</span></div>
+        <div class="row"><i data-lucide="activity"></i><span><strong>Diagnose</strong><small>IP, signaal, CPU en geheugen</small></span><span class="chev">›</span></div>
+      </div></div>
+      <div class="dots"><i></i><i></i><i></i><i></i></div>
+    </div></div>
+  </section>
+  <section data-variant="Status bovenaan" aria-label="Instellingen met status bovenaan" hidden>
+    <div class="stage"><div class="screen">
+      <div class="head"><span class="back">‹</span><span class="rule"></span><span>Instellingen</span><span class="time">19:42</span><i data-lucide="wifi" aria-hidden="true"></i></div>
+      <div class="content">
+        <div class="status"><i data-lucide="wifi" aria-hidden="true"></i><span><strong>Verbonden met home-wifi</strong><small>192.0.2.20 · goed signaal</small></span></div>
+        <div class="compact">
+          <button class="tile sand" type="button"><i data-lucide="sliders-horizontal"></i><span><strong>Algemeen</strong><small>Apparaat en beheer</small></span></button>
+          <button class="tile olive" type="button"><i data-lucide="database"></i><span><strong>Bronnen</strong><small>InfluxDB</small></span></button>
+          <button class="tile" type="button"><i data-lucide="cable"></i><span><strong>Extern</strong><small>1-Wire en GPIO</small></span></button>
+          <button class="tile sand" type="button"><i data-lucide="sun-moon"></i><span><strong>Weergave</strong><small>Dag en nacht</small></span></button>
+        </div>
+        <div class="diag"><i data-lucide="activity"></i><span><strong>Diagnose</strong><small>Technische status bekijken</small></span><span class="chev">›</span></div>
+      </div>
+      <div class="dots"><i></i><i></i><i></i><i></i></div>
+    </div></div>
+  </section>
+</div>

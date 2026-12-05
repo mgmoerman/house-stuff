@@ -9,14 +9,23 @@ import requests
 # 1-Wire sensor configuration and authenticated InfluxDB 2.x write endpoint.
 BASE_DIR = '/sys/bus/w1/devices/'
 TEMPERATURE_FILE = 'w1_slave'
-INFLUX_URL = 'https://www.sonnar.nl:8086/api/v2/write?org=home&bucket=home&precision=s'
-INFLUX_TOKEN_FILE = os.path.expanduser('~/.influxdb-token')
+INFLUX_URL = os.environ.get('INFLUX_URL', '')
+INFLUX_TOKEN_FILE = os.path.expanduser(os.environ.get(
+    'INFLUX_TOKEN_FILE', '~/.influxdb-token'))
 POST_TIMEOUT_SECONDS = 10
 READ_INTERVAL_SECONDS = 60
 
-SENSORS = [
-    ('woonkamer', '28-0316813352ff'),
-]
+SENSOR_ID = os.environ.get('TEMPERATURE_SENSOR_ID', '28-0316813352ff')
+SENSORS = [('woonkamer', SENSOR_ID)] if SENSOR_ID else []
+
+# Open-Meteo needs no API key. Current conditions are model data for these
+# coordinates, rather than a reading from a sensor installed at the house.
+WEATHER_SENSOR_NAME = 'elburg_outside'
+WEATHER_SOURCE = 'open_meteo'
+WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
+WEATHER_LATITUDE = 52.450
+WEATHER_LONGITUDE = 5.850
+WEATHER_INTERVAL_SECONDS = 600
 
 
 def log(message):
@@ -41,15 +50,45 @@ def read_temperature(sensor_id):
     raise RuntimeError('sensor {} did not return a valid reading'.format(sensor_id))
 
 
-def send_reading(sensor_name, temperature):
-    payload = 'temperature,sensor={} value={}'.format(sensor_name, temperature)
+def read_elburg_temperature():
+    response = requests.get(
+        WEATHER_URL,
+        params={
+            'latitude': WEATHER_LATITUDE,
+            'longitude': WEATHER_LONGITUDE,
+            'current': 'temperature_2m',
+            'temperature_unit': 'celsius',
+        },
+        timeout=POST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    data = response.json()
+
+    try:
+        temperature = float(data['current']['temperature_2m'])
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError('weather service returned no usable temperature')
+
+    if temperature < -40.0 or temperature > 55.0:
+        raise RuntimeError('weather service returned implausible temperature')
+    return temperature
+
+
+def influx_token():
     with open(INFLUX_TOKEN_FILE, 'r') as handle:
-        token = handle.read().strip()
+        return handle.read().strip()
+
+
+def send_reading(sensor_name, temperature, source=None):
+    tags = 'sensor={}'.format(sensor_name)
+    if source:
+        tags += ',source={}'.format(source)
+    payload = 'temperature,{} value={}'.format(tags, temperature)
 
     response = requests.post(
         INFLUX_URL,
         data=payload,
-        headers={'Authorization': 'Token {}'.format(token)},
+        headers={'Authorization': 'Token {}'.format(influx_token())},
         timeout=POST_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
@@ -57,8 +96,11 @@ def send_reading(sensor_name, temperature):
 
 
 def main():
+    if not INFLUX_URL:
+        raise SystemExit('Set INFLUX_URL in the local collector environment.')
     os.system('modprobe w1-gpio')
     os.system('modprobe w1-therm')
+    next_weather_read = 0
 
     while True:
         for sensor_name, sensor_id in SENSORS:
@@ -72,7 +114,27 @@ def main():
                 log('InfluxDB unavailable: {}'.format(error))
             except Exception as error:
                 # Keep the long-running collector alive on unexpected errors.
-                log('unexpected error: {}'.format(error))
+                log('unexpected sensor error: {}'.format(error))
+
+        now = time.time()
+        if now >= next_weather_read:
+            # Schedule before doing network work so a failure cannot cause an
+            # API request on every 60-second sensor cycle.
+            next_weather_read = now + WEATHER_INTERVAL_SECONDS
+            try:
+                temperature = read_elburg_temperature()
+                payload = send_reading(
+                    WEATHER_SENSOR_NAME,
+                    temperature,
+                    source=WEATHER_SOURCE,
+                )
+                log('sent: {}'.format(payload))
+            except requests.RequestException as error:
+                log('weather/InfluxDB unavailable: {}'.format(error))
+            except (RuntimeError, ValueError) as error:
+                log('weather error: {}'.format(error))
+            except Exception as error:
+                log('unexpected weather error: {}'.format(error))
 
         time.sleep(READ_INTERVAL_SECONDS)
 

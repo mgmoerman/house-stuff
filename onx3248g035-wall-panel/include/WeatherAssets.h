@@ -1,0 +1,6 @@
+#pragma once
+
+#include <lvgl.h>
+
+enum WeatherIconId { WEATHER_SUNNY, WEATHER_PARTLY_CLOUDY, WEATHER_OVERCAST, WEATHER_RAIN, WEATHER_HEAVY_RAIN, WEATHER_SNOW, WEATHER_FOG, WEATHER_THUNDERSTORM, WEATHER_ICON_COUNT };
+extern const lv_img_dsc_t *const weatherIconAssets[WEATHER_ICON_COUNT];
