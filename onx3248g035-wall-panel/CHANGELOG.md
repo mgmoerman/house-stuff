@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Show the current local date on the dashboard using the synchronized clock.
+
 - Route the ONX Matter build’s USB diagnostics through the board’s WCH UART bridge. The JC release continues to use native USB Serial/JTAG.
 
 ## 2026-12-05
