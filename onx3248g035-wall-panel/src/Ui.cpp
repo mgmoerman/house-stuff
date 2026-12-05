@@ -1093,6 +1093,7 @@ struct WeatherRow {
   lv_obj_t *icon;
   lv_obj_t *temperature;
   lv_obj_t *rain;
+  lv_obj_t *rainAmount;
   lv_obj_t *condition;
   lv_obj_t *low;
 };
@@ -1138,7 +1139,7 @@ void updateForecastIcon(lv_obj_t *icon, int code) {
 lv_obj_t *buildWeather() {
   auto *screen = lv_obj_create(nullptr);
   screenBase(screen);
-  addTopLevelHeader(screen, WEATHER, "Weer · Elburg");
+  addTopLevelHeader(screen, WEATHER, "Weer in Elburg");
   auto *today = card(screen, BROWN, 8, 49, 304, 178);
   weatherNowIcon = forecastIcon(today, 9, 14, 108);
   weatherNowTemperature = weatherLabel(today, "--", 62, 16, 75, &lv_font_montserrat_32, CREAM);
@@ -1163,6 +1164,7 @@ lv_obj_t *buildWeather() {
     row.icon = forecastIcon(days, 39, y - 2, 73);
     row.condition = weatherLabel(days, "--", 77, y + 3, 92, &lv_font_montserrat_14, CREAM);
     row.rain = weatherLabel(days, "--", 173, y - 2, 58, &lv_font_montserrat_14, AMBER);
+    row.rainAmount = weatherLabel(days, "", 173, y + 14, 62, &lv_font_montserrat_14, SAND);
     row.temperature = weatherLabel(days, "--", 238, y + 3, 29, &lv_font_montserrat_14, CREAM, LV_TEXT_ALIGN_RIGHT);
     row.low = weatherLabel(days, "--", 269, y + 3, 29, &lv_font_montserrat_14, SAND, LV_TEXT_ALIGN_RIGHT);
   }
@@ -1184,7 +1186,7 @@ void updateWeatherPage(const DashboardSnapshot &snapshot) {
       snapshot.forecastValid ? snapshot.forecast : "Geen weerdata");
   char detail[64] = "";
   if (isfinite(snapshot.feelsLike) && snapshot.humidity >= 0 && isfinite(snapshot.windSpeed)) {
-    snprintf(detail, sizeof(detail), "Voelt %.0f° · %d%% · %.0f km/h",
+    snprintf(detail, sizeof(detail), "Voelt %.0f°  |  %d%%  |  %.0f km/h",
              snapshot.feelsLike, snapshot.humidity, snapshot.windSpeed);
   }
   lv_label_set_text(weatherNowDetails, detail);
@@ -1215,15 +1217,14 @@ void updateWeatherPage(const DashboardSnapshot &snapshot) {
     lv_label_set_text(row.condition, day.code >= 0 ? forecastCondition(day.code) : "--");
     weatherTemperatureText(row.temperature, day.high);
     weatherTemperatureText(row.low, day.low);
-    char rain[22] = "--";
-    if (day.rainChance >= 0) {
-      if (isfinite(day.rainAmount) && day.rainAmount >= 0.1F) {
-        snprintf(rain, sizeof(rain), "%d%%\n%.1f mm", day.rainChance, day.rainAmount);
-      } else {
-        snprintf(rain, sizeof(rain), "%d%%", day.rainChance);
-      }
-    }
+    char rain[8] = "--";
+    if (day.rainChance >= 0) snprintf(rain, sizeof(rain), "%d%%", day.rainChance);
     lv_label_set_text(row.rain, rain);
+    char amount[16] = "";
+    if (isfinite(day.rainAmount) && day.rainAmount >= 0.1F) {
+      snprintf(amount, sizeof(amount), "%.1f mm", day.rainAmount);
+    }
+    lv_label_set_text(row.rainAmount, amount);
   }
 }
 
