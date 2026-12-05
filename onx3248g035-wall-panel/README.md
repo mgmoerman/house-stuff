@@ -40,7 +40,9 @@ Use the matching environment to flash an Arduino-only build. To build the
 Matter-enabled JC3248W535 image, first run the JC3248W535 PlatformIO build
 to install the display libraries. Then install ESP-IDF **v5.5.5** and ESP-Matter
 at **71d5d9b787f71e9c3795bcadd19dd0a506b51b2c**, including their submodules
-and tools, outside this repository. Export both SDK environments and build:
+and tools, outside this repository. For the SDK adjustments used by the
+verified local build, see [Matter build patches](matter-dashboard/patches/README.md).
+Export both SDK environments and build:
 
 ```sh
 . /path/to/esp-idf/export.sh
