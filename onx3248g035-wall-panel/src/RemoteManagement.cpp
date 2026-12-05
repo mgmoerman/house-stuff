@@ -163,7 +163,7 @@ void configureWebServer() {
   });
   server.on("/api/ui-page", HTTP_POST, [] {
     if (!authenticated()) return;
-    uiShowPageForTest(constrain(server.arg("page").toInt(), 0, 6));
+    uiShowPageForTest(constrain(server.arg("page").toInt(), 0, 7));
     server.send(200, "text/plain", "UI pagina geladen");
   });
   server.on("/update", HTTP_POST, [] {

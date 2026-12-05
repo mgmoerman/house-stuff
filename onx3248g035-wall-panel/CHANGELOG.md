@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Added the Elburg weather page with current conditions, six hourly forecasts, and five upcoming days. Open it from the outdoor-temperature tile or swipe to it before Settings.
+
 - Show the current local date on the dashboard using the synchronized clock.
 
 - Route the ONX Matter build’s USB diagnostics through the board’s WCH UART bridge. The JC release continues to use native USB Serial/JTAG.

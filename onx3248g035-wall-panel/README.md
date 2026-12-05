@@ -1,7 +1,9 @@
 # ESP32 wall panel
 
 Portrait dashboard for the ONX3248G035 and JC3248W535. The home screen reads
-temperatures and history from InfluxDB and conditions from Open-Meteo. The
+temperatures and history from InfluxDB and conditions from Open-Meteo.
+Tap **Buiten** or swipe to **Weer** before Settings for Elburg’s current
+conditions, six hourly forecasts, and five upcoming days. The
 Matter builds for both panels include IKEA lighting control. The heat-pump and power
 pages can show empty states when their sources are unavailable.
 

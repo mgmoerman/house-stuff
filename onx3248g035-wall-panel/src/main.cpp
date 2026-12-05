@@ -37,7 +37,7 @@ void checkUsbDiagnostics() {
       for (size_t i = 0; i < count; ++i)
         Serial.printf("%s | %s\n", lights[i].name, lights[i].on ? "Aan" : "Uit");
     } else if (!strncmp(command, "panel page ", 11) && command[12] == '\0' &&
-               command[11] >= '0' && command[11] <= '3') {
+               command[11] >= '0' && command[11] <= '7') {
       uiShowPageForTest(command[11] - '0');
     } else if (!strncmp(command, "panel tap ", 10)) {
       int x = 0;

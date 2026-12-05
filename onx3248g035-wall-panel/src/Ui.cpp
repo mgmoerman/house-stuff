@@ -29,7 +29,9 @@ constexpr lv_color_t AMBER = LV_COLOR_MAKE(0xF2, 0xA4, 0x35);
 constexpr lv_color_t GREEN = LV_COLOR_MAKE(0xA8, 0xBE, 0x5D);
 constexpr lv_color_t DARK_TEXT = LV_COLOR_MAKE(0x38, 0x1A, 0x0C);
 
-lv_obj_t *screens[4] = {nullptr, nullptr, nullptr, nullptr};
+enum Page : uint8_t { GENERAL, LIGHTING, HEAT_PUMPS, WEATHER, SETTINGS, PAGE_COUNT };
+constexpr int HEAT_HISTORY_CLOCK = PAGE_COUNT;
+lv_obj_t *screens[PAGE_COUNT]{};
 lv_obj_t *historyScreen = nullptr;
 lv_obj_t *temperatureHistoryScreen = nullptr;
 lv_obj_t *energyHistoryScreen = nullptr;
@@ -45,9 +47,9 @@ lv_obj_t *diagnosticsLabel = nullptr;
 lv_obj_t *bridgeCodeInput = nullptr;
 lv_obj_t *matterCodeInput = nullptr;
 #endif
-lv_obj_t *clockLabels[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+lv_obj_t *clockLabels[PAGE_COUNT + 1]{};
 lv_obj_t *dateLabel = nullptr;
-lv_obj_t *wifiLabels[4] = {nullptr, nullptr, nullptr, nullptr};
+lv_obj_t *wifiLabels[PAGE_COUNT]{};
 lv_obj_t *insideTempLabel = nullptr;
 lv_obj_t *outsideTempLabel = nullptr;
 lv_obj_t *forecastLabel = nullptr;
@@ -103,8 +105,6 @@ lv_obj_t *bucketInput = nullptr;
 lv_obj_t *fieldInput = nullptr;
 lv_obj_t *locationInput = nullptr;
 int selectedChart = 0;
-
-enum Page : uint8_t { GENERAL = 0, LIGHTING = 1, HEAT_PUMPS = 2, SETTINGS = 3 };
 
 void loadPage(int index);
 void pageEvent(lv_event_t *event);
@@ -399,17 +399,17 @@ void addHeader(lv_obj_t *screen, const char *title, bool back, int clockIndex) {
   lv_obj_set_pos(titleLabel, back ? 58 : 16, 17);
   clockLabels[clockIndex] = label(screen, "14:32", &lv_font_montserrat_18, CREAM);
   lv_obj_align(clockLabels[clockIndex], LV_ALIGN_TOP_RIGHT, -42, 20);
-  if (clockIndex < 4) {
+  if (clockIndex < PAGE_COUNT) {
     wifiLabels[clockIndex] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
     lv_obj_align(wifiLabels[clockIndex], LV_ALIGN_TOP_RIGHT, -10, 20);
   }
 }
 
 void addDots(lv_obj_t *screen, int selected) {
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < PAGE_COUNT; ++i) {
     lv_obj_t *dot = lv_obj_create(screen);
     lv_obj_set_size(dot, 8, 8);
-    lv_obj_set_pos(dot, 130 + i * 18, 459);
+    lv_obj_set_pos(dot, (320 - ((PAGE_COUNT - 1) * 18 + 8)) / 2 + i * 18, 459);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(dot, 0, 0);
     lv_obj_set_style_bg_color(dot, i == selected ? CREAM : SAND, 0);
@@ -759,9 +759,13 @@ lv_obj_t *buildGeneral() {
     lv_obj_set_style_border_width(temperatureHotspot, 0, 0);
     lv_obj_set_style_shadow_width(temperatureHotspot, 0, 0);
     lv_obj_set_style_pad_all(temperatureHotspot, 0, 0);
-    lv_obj_add_flag(temperatureHotspot, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(temperatureHotspot, openTemperatureHistory,
-                        LV_EVENT_CLICKED, nullptr);
+    if (i == 0) {
+      lv_obj_add_flag(temperatureHotspot, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(temperatureHotspot, openTemperatureHistory,
+                          LV_EVENT_CLICKED, nullptr);
+    } else {
+      makePageHotspot(temperatureHotspot, WEATHER);
+    }
   }
 
   weatherIconImage = lv_img_create(screen);
@@ -1084,6 +1088,146 @@ void heatPumpCard(lv_obj_t *screen, int y, lv_color_t background,
   lv_obj_add_event_cb(obj, historyEvent, LV_EVENT_CLICKED, nullptr);
 }
 
+struct WeatherRow {
+  lv_obj_t *time;
+  lv_obj_t *icon;
+  lv_obj_t *temperature;
+  lv_obj_t *rain;
+  lv_obj_t *rainAmount;
+  lv_obj_t *condition;
+  lv_obj_t *low;
+};
+
+WeatherRow hourlyRows[WEATHER_HOUR_COUNT]{};
+WeatherRow dailyRows[WEATHER_DAY_COUNT]{};
+lv_obj_t *weatherNowIcon = nullptr;
+lv_obj_t *weatherNowTemperature = nullptr;
+lv_obj_t *weatherNowCondition = nullptr;
+lv_obj_t *weatherNowDetails = nullptr;
+
+lv_obj_t *weatherLabel(lv_obj_t *parent, const char *text, int x, int y, int width,
+                        const lv_font_t *font, lv_color_t color,
+                        lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+  auto *object = label(parent, text, font, color);
+  lv_obj_set_pos(object, x, y);
+  lv_obj_set_width(object, width);
+  lv_label_set_long_mode(object, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_align(object, align, 0);
+  return object;
+}
+
+lv_obj_t *forecastIcon(lv_obj_t *parent, int x, int y, uint16_t scale) {
+  auto *icon = lv_img_create(parent);
+  lv_img_set_src(icon, weatherIconAssets[WEATHER_OVERCAST]);
+  lv_img_set_pivot(icon, 0, 0);
+  lv_img_set_zoom(icon, scale);
+  lv_img_set_size_mode(icon, LV_IMG_SIZE_MODE_REAL);
+  lv_obj_set_pos(icon, x, y);
+  lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+  return icon;
+}
+
+void updateForecastIcon(lv_obj_t *icon, int code) {
+  if (code < 0) {
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_img_set_src(icon, weatherIconAssets[weatherIconFor(forecastCondition(code))]);
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+lv_obj_t *buildWeather() {
+  auto *screen = lv_obj_create(nullptr);
+  screenBase(screen);
+  addTopLevelHeader(screen, WEATHER, "Weer in Elburg");
+  auto *today = card(screen, BROWN, 8, 49, 304, 178);
+  weatherNowIcon = forecastIcon(today, 9, 14, 108);
+  weatherNowTemperature = weatherLabel(today, "--", 62, 16, 75, &lv_font_montserrat_32, CREAM);
+  weatherNowCondition = weatherLabel(today, "Weer laden...", 137, 13, 156, &lv_font_montserrat_18, CREAM);
+  weatherNowDetails = weatherLabel(today, "", 10, 59, 284, &lv_font_montserrat_14, SAND);
+  shape(today, 10, 82, 284, 1, SAND, 0);
+  for (int i = 0; i < WEATHER_HOUR_COUNT; ++i) {
+    const int x = 5 + i * 49;
+    auto &row = hourlyRows[i];
+    row.time = weatherLabel(today, "--:--", x, 91, 48, &lv_font_montserrat_14, SAND, LV_TEXT_ALIGN_CENTER);
+    row.icon = forecastIcon(today, x + 7, 111, 73);
+    row.temperature = weatherLabel(today, "--", x, 136, 48, &lv_font_montserrat_18, CREAM, LV_TEXT_ALIGN_CENTER);
+    row.rain = weatherLabel(today, "--", x, 156, 48, &lv_font_montserrat_14, AMBER, LV_TEXT_ALIGN_CENTER);
+  }
+
+  weatherLabel(screen, "Komende dagen", 16, 234, 286, &lv_font_montserrat_18, CREAM);
+  auto *days = card(screen, OLIVE, 8, 260, 304, 187);
+  for (int i = 0; i < WEATHER_DAY_COUNT; ++i) {
+    const int y = 8 + i * 36;
+    auto &row = dailyRows[i];
+    row.time = weatherLabel(days, "--", 10, y + 3, 26, &lv_font_montserrat_14, CREAM);
+    row.icon = forecastIcon(days, 39, y - 2, 73);
+    row.condition = weatherLabel(days, "--", 77, y + 3, 92, &lv_font_montserrat_14, CREAM);
+    row.rain = weatherLabel(days, "--", 173, y - 2, 58, &lv_font_montserrat_14, AMBER);
+    row.rainAmount = weatherLabel(days, "", 173, y + 14, 62, &lv_font_montserrat_14, SAND);
+    row.temperature = weatherLabel(days, "--", 238, y + 3, 29, &lv_font_montserrat_14, CREAM, LV_TEXT_ALIGN_RIGHT);
+    row.low = weatherLabel(days, "--", 269, y + 3, 29, &lv_font_montserrat_14, SAND, LV_TEXT_ALIGN_RIGHT);
+  }
+  addDots(screen, WEATHER);
+  return screen;
+}
+
+void weatherTemperatureText(lv_obj_t *object, float temperature) {
+  char text[14] = "--";
+  if (isfinite(temperature)) snprintf(text, sizeof(text), "%.0f°", temperature);
+  lv_label_set_text(object, text);
+}
+
+void updateWeatherPage(const DashboardSnapshot &snapshot) {
+  constexpr const char *days[] = {"Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"};
+  weatherTemperatureText(weatherNowTemperature, snapshot.forecastTemperature);
+  updateForecastIcon(weatherNowIcon, snapshot.forecastCode);
+  lv_label_set_text(weatherNowCondition,
+      snapshot.forecastValid ? snapshot.forecast : "Geen weerdata");
+  char detail[64] = "";
+  if (isfinite(snapshot.feelsLike) && snapshot.humidity >= 0 && isfinite(snapshot.windSpeed)) {
+    snprintf(detail, sizeof(detail), "Voelt %.0f°  |  %d%%  |  %.0f km/h",
+             snapshot.feelsLike, snapshot.humidity, snapshot.windSpeed);
+  }
+  lv_label_set_text(weatherNowDetails, detail);
+
+  for (int i = 0; i < WEATHER_HOUR_COUNT; ++i) {
+    const auto &hour = snapshot.weatherHours[i];
+    const auto &row = hourlyRows[i];
+    struct tm timeInfo;
+    char timeText[6] = "--:--";
+    if (hour.time > 0 && localtime_r(&hour.time, &timeInfo)) {
+      strftime(timeText, sizeof(timeText), "%H:%M", &timeInfo);
+    }
+    lv_label_set_text(row.time, timeText);
+    updateForecastIcon(row.icon, hour.code);
+    weatherTemperatureText(row.temperature, hour.temperature);
+    char rain[8] = "--";
+    if (hour.rainChance >= 0) snprintf(rain, sizeof(rain), "%d%%", hour.rainChance);
+    lv_label_set_text(row.rain, rain);
+  }
+  for (int i = 0; i < WEATHER_DAY_COUNT; ++i) {
+    const auto &day = snapshot.weatherDays[i];
+    const auto &row = dailyRows[i];
+    struct tm timeInfo;
+    const char *weekday = "--";
+    if (day.date > 0 && localtime_r(&day.date, &timeInfo)) weekday = days[timeInfo.tm_wday];
+    lv_label_set_text(row.time, weekday);
+    updateForecastIcon(row.icon, day.code);
+    lv_label_set_text(row.condition, day.code >= 0 ? forecastCondition(day.code) : "--");
+    weatherTemperatureText(row.temperature, day.high);
+    weatherTemperatureText(row.low, day.low);
+    char rain[8] = "--";
+    if (day.rainChance >= 0) snprintf(rain, sizeof(rain), "%d%%", day.rainChance);
+    lv_label_set_text(row.rain, rain);
+    char amount[16] = "";
+    if (isfinite(day.rainAmount) && day.rainAmount >= 0.1F) {
+      snprintf(amount, sizeof(amount), "%.1f mm", day.rainAmount);
+    }
+    lv_label_set_text(row.rainAmount, amount);
+  }
+}
+
 lv_obj_t *buildHeatPumps() {
   lv_obj_t *screen = lv_obj_create(nullptr);
   screenBase(screen);
@@ -1134,8 +1278,8 @@ lv_obj_t *buildHistory() {
   lv_obj_set_style_border_width(back, 0, 0);
   lv_obj_set_style_shadow_width(back, 0, 0);
   lv_obj_add_event_cb(back, backFromHistory, LV_EVENT_CLICKED, nullptr);
-  clockLabels[4] = label(screen, "14:32", &lv_font_montserrat_24, CREAM);
-  lv_obj_set_pos(clockLabels[4], 253, 19);
+  clockLabels[HEAT_HISTORY_CLOCK] = label(screen, "14:32", &lv_font_montserrat_24, CREAM);
+  lv_obj_set_pos(clockLabels[HEAT_HISTORY_CLOCK], 253, 19);
   const char *scaleText[] = {"35 °C", "34 °C", "32 °C", "30 °C", "28 °C", "26 °C", "24 °C"};
   const int scaleY[] = {170, 192, 214, 236, 258, 280, 302};
   for (int i = 0; i < 7; ++i) {
@@ -1729,6 +1873,7 @@ void uiBegin() {
   screens[GENERAL] = buildGeneral();
   screens[LIGHTING] = buildLighting();
   screens[HEAT_PUMPS] = buildHeatPumps();
+  screens[WEATHER] = buildWeather();
   historyScreen = buildHistory();
   settingsScreen = buildSettings();
   screens[SETTINGS] = settingsScreen;
@@ -1799,6 +1944,7 @@ void uiSetLivingRoomTemperature(float celsius, bool valid) {
 void uiSetDashboardData(const DashboardSnapshot &snapshot) {
   if (static_cast<int32_t>(visualTestUntil - millis()) > 0) return;
   lastDashboardSnapshot = snapshot;
+  updateWeatherPage(snapshot);
   haveDashboardSnapshot = true;
   if (snapshot.insideValid) {
     latestTemperature = snapshot.inside;
@@ -1893,8 +2039,12 @@ void uiSetVisualTestCase(int testCase) {
 }
 
 void uiShowPageForTest(int page) {
-  if (page >= GENERAL && page <= SETTINGS) {
+  if (page >= GENERAL && page <= HEAT_PUMPS) {
     loadPage(page);
+  } else if (page == 3) {
+    loadPage(SETTINGS);
+  } else if (page == 7) {
+    loadPage(WEATHER);
   } else if (page == 4 && historyScreen) {
     lv_scr_load(historyScreen);
   } else if (page == 5) {
