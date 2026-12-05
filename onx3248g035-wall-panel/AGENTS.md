@@ -9,3 +9,5 @@
 - Work on a descriptive task branch. Keep one coherent change per pull request and retain remote branches after merging unless asked to delete them.
 - When changing a feature, check the board variants and the affected surfaces, such as touch controls, remote management, and data integrations. Keep associated settings, documentation, and integration examples in sync with the canonical implementation.
 - Build affected firmware targets locally. Record the date and scope of code changes at the top of `CHANGELOG.md` and check those files together before reporting completion. For user-facing changes, verify the affected device and interface and report the checks actually performed. Deploy when the user asks.
+
+- Keep ONX3248G035 and JC3248W535 release features in the shared Matter application. Use board conditionals for hardware differences. Run `scripts/build-matter-panels.sh` for firmware changes and verify affected behavior on both boards before release.
