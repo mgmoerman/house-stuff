@@ -1,0 +1,14 @@
+[Unit]
+Description=Firewall monitoring ports to the fixed home IP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStartPre=-/usr/sbin/nft delete table inet sonnar_monitoring
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/sonnar-monitoring.nft
+ExecStop=-/usr/sbin/nft delete table inet sonnar_monitoring
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

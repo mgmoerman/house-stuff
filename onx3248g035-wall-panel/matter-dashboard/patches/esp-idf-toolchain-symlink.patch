@@ -1,0 +1,14 @@
+diff --git a/tools/cmake/toolchain.cmake b/tools/cmake/toolchain.cmake
+index 60c0ee87..5a0d9041 100644
+--- a/tools/cmake/toolchain.cmake
++++ b/tools/cmake/toolchain.cmake
+@@ -10,7 +10,8 @@ get_filename_component(_idf_toolchain_dir "$ENV{IDF_PATH}/tools/cmake" REALPATH)
+ file(TO_CMAKE_PATH "${_idf_toolchain_dir}" _idf_toolchain_dir)
+ 
+ get_filename_component(_toolchain_filename "${CMAKE_TOOLCHAIN_FILE}" NAME)
+-get_filename_component(_current_toolchain_dir "${CMAKE_TOOLCHAIN_FILE}" DIRECTORY REALPATH)
++get_filename_component(_current_toolchain_file "${CMAKE_TOOLCHAIN_FILE}" REALPATH)
++get_filename_component(_current_toolchain_dir "${_current_toolchain_file}" DIRECTORY)
+ file(TO_CMAKE_PATH "${_current_toolchain_dir}" _current_toolchain_dir)
+ 
+ set(CMAKE_SYSTEM_NAME Generic)

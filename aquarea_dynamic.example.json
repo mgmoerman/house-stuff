@@ -1,0 +1,36 @@
+{
+  "poll_seconds": 900,
+  "price": {
+    "block_eur_kwh": 0.40,
+    "release_eur_kwh": 0.35,
+    "adjustment_eur_kwh": 0.0,
+    "timeout_seconds": 10
+  },
+  "safety": {
+    "min_room_c": 19.0,
+    "min_outside_c": 5.0,
+    "max_block_minutes": 180,
+    "min_release_minutes": 30
+  },
+  "sensors": {
+    "outside": "28-REPLACE-OUTSIDE"
+  },
+  "pumps": [
+    {
+      "name": "woonkamer-6kw",
+      "enabled": true,
+      "gpio_bcm": 17,
+      "room_sensor": "28-REPLACE-LIVING",
+      "supply_sensor": "28-REPLACE-SUPPLY-6KW",
+      "return_sensor": "28-REPLACE-RETURN-6KW"
+    },
+    {
+      "name": "overig-9kw",
+      "enabled": false,
+      "gpio_bcm": 27,
+      "room_sensor": "28-REPLACE-ROOM-9KW",
+      "supply_sensor": "28-REPLACE-SUPPLY-9KW",
+      "return_sensor": "28-REPLACE-RETURN-9KW"
+    }
+  ]
+}

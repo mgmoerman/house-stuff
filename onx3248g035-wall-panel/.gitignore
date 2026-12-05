@@ -1,0 +1,7 @@
+.pio/
+.vscode/
+.venv/
+.venv-arm/
+include/AppConfig.local.h
+.secrets
+backups/

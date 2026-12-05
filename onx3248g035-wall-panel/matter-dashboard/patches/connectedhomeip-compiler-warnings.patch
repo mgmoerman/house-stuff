@@ -1,0 +1,13 @@
+diff --git a/build/config/compiler/BUILD.gn b/build/config/compiler/BUILD.gn
+index ed831595..0f6d082a 100644
+--- a/build/config/compiler/BUILD.gn
++++ b/build/config/compiler/BUILD.gn
+@@ -37,7 +37,7 @@ if (current_os == "mac" || current_os == "ios") {
+ declare_args() {
+   # Enable -Werror. This can be disabled if using a different compiler
+   # with unfixed or unsupported wanings.
+-  treat_warnings_as_errors = true
++  treat_warnings_as_errors = false
+ 
+   # Enable Thread sanitizer
+   is_tsan = false

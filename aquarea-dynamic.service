@@ -1,0 +1,16 @@
+[Unit]
+Description=Panasonic Aquarea dynamic-price controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/aquarea-dynamic
+ExecStart=/usr/bin/python3 /opt/aquarea-dynamic/aquarea_dynamic.py --config /etc/aquarea_dynamic.json --live
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -7,8 +7,8 @@ import urllib2
 from threading import Thread
 
 # emoncms params
-write_api = 'ce8852c1404a68d79b38a8cf018b09c5'
-url = 'http://172.26.0.164/emoncms/input/post.json'
+write_api = os.environ['EMONCMS_API_KEY']
+url = os.environ['EMONCMS_URL']
 
 # gpio pins for s0 kwhmeter
 kwhmeters= {}
@@ -29,7 +29,6 @@ def process_counter(name, pin):
     		json_url = url + "?node=1&json={"+name+":"+str(counter)+"}&apikey="+write_api
 		influxjson = "[{\"name:power\",\"columns\":[\"" + name +"\"],\"points\":[[pulse]]}]"
 		print (influxjson)
-    		print (json_url)
     		urllib2.urlopen(json_url).read()
 
 	GPIO.cleanup()

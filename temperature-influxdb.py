@@ -47,7 +47,6 @@ sensors[7,1] = '28-051686bbbcff'
 
 
 # emoncms 
-write_api = 'ce8852c1404a68d79b38a8cf018b09c5'
 url = 'http://localhost:8086/write?db=home'
  
  

@@ -1,0 +1,74 @@
+# ESP32 wall panel
+
+Portrait dashboard for the ONX3248G035 and JC3248W535. The home screen reads
+temperatures and history from InfluxDB and conditions from Open-Meteo. The
+JC3248W535 Matter build includes IKEA lighting control. The heat-pump and power
+pages can show empty states when their sources are unavailable.
+
+## Configure locally
+
+Use the last swipe page, **Instellingen**, to set Wi-Fi in **Algemeen**,
+InfluxDB in **Bronnen**, and 1-Wire or Matter pairing in **Extern**. Set a
+unique remote-management password in **Algemeen** to enable the local HTTP
+interface. Log in at `http://<device-ip>/` as `admin`. The address is shown
+under **Algemeen** and **Diagnose**. Keep the interface on a trusted LAN.
+
+For pre-provisioning, copy `include/AppConfig.example.h` to
+`include/AppConfig.local.h` and enter the local settings. Put the Influx token
+in `.secrets/influxdb-token` with permissions `0600`. Both files are ignored.
+For a legacy Matter commissioning test, `PANEL_LEGACY_MATTER_PEERS` can be
+defined in the local header as a list of existing node IDs and bridge flags.
+Ordinary pairing saves the list on the device. Setup codes are entered through
+the pairing UI.
+
+Saved device settings take precedence over compiled defaults. Keep config
+exports and firmware built with credentials private.
+
+For 1-Wire, choose a confirmed free GPIO in **Extern**. Use 3.3 V, ground,
+and a 4.7 kΩ pull-up from DATA to 3.3 V. Keep the pin free of alternate
+peripheral functions.
+
+## Build locally
+
+Install PlatformIO and build both Arduino board variants from this folder.
+
+```sh
+pio run -e onx3248g035 -e jc3248w535
+```
+
+Use the matching environment to flash an Arduino-only build. To build the
+Matter-enabled JC3248W535 image, first run the JC3248W535 PlatformIO build
+to install the display libraries. Then install ESP-IDF **v5.5.5** and ESP-Matter
+at **71d5d9b787f71e9c3795bcadd19dd0a506b51b2c**, including their submodules
+and tools, outside this repository. For the SDK adjustments used by the
+verified local build, see [Matter build patches](matter-dashboard/patches/README.md).
+Export both SDK environments and build:
+
+```sh
+. /path/to/esp-idf/export.sh
+export ESP_MATTER_PATH=/path/to/esp-matter
+. "$ESP_MATTER_PATH/export.sh"
+cd matter-dashboard
+idf.py -D IDF_TARGET=esp32s3 build
+```
+
+For initial Matter installation use the IDF flash target with the correct USB
+port. For an existing installation with the same partition layout, use its
+documented app-only update method to preserve saved settings and pairings.
+Verify the flash hash and check the home, lighting, heat-pump, and settings
+pages after reboot.
+
+## Memory allocation
+
+Reserve internal RAM for Wi-Fi, DMA buffers that require it, and code or data
+that must remain accessible while the flash cache is disabled. Put large
+display buffers, history arrays, and application caches in PSRAM when their
+consumers support it. The Matter dashboard uses PSRAM for mbed TLS working
+memory and the data-fetch task's stack. The firmware also prefers PSRAM for
+ordinary allocations of 1 KiB or more. Keep explicit internal allocations
+for hardware and for task stacks that need to access flash.
+
+When adding a feature such as heat-pump history, check the internal heap's
+minimum free space and largest free block with Wi-Fi, Matter, and HTTPS active
+together. Check that the panel can boot, reconnect, refresh data, and accept
+touch input under that load.

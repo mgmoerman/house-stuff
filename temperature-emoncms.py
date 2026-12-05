@@ -17,8 +17,8 @@ sensors[1,0] = 'slaapkamer2'
 sensors[1,1] = '28-041685e8c3ff'
 
 # emoncms
-write_api = 'XXXXX'
-url = 'http://a.b.c.d/emoncms/input/post.json'
+write_api = os.environ['EMONCMS_API_KEY']
+url = os.environ['EMONCMS_URL']
 
 
 # Initialize the GPIO Pins
@@ -67,6 +67,5 @@ while True:
 	sensor_values = sensor_values + sensors[x,0]+":"+str(parse_temp(sensors[x,1]))
   json_url = json_url + sensor_values + "}&apikey=" + write_api
 
-  print (json_url)
   urllib2.urlopen(json_url).read()
   time.sleep(60)

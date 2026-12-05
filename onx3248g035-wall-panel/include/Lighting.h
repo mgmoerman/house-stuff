@@ -1,0 +1,32 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+struct PanelLight {
+  uint64_t node;
+  uint16_t endpoint;
+  bool on;
+  bool tunable;
+  char name[64];
+  int level = -1;
+  uint16_t temperature = 0;
+  uint16_t coolest = 0;
+  uint16_t warmest = 0;
+  bool xyColor = false;
+  bool dimmable = false;
+};
+
+void lightingBegin();
+void lightingLoop();
+size_t lightingSnapshot(PanelLight *lights, size_t capacity);
+void lightingRefresh();
+void lightingPair(const char *code, bool bridge);
+const char *lightingPairStatus();
+void lightingPower(const PanelLight &light, bool on);
+void lightingAll(bool on);
+void lightingWarmth(bool evening);
+void lightingTemperatureAll(unsigned warmth);
+void lightingTemperature(const PanelLight &light, unsigned warmth);
+void lightingBrightness(const PanelLight &light, unsigned percent);
+void lightingColor(const PanelLight &light, uint16_t x, uint16_t y);
