@@ -954,6 +954,38 @@ void openLightDetail(lv_event_t *event) {
   lv_scr_load(lightDetailScreen);
 }
 
+void lightPowerGesture(lv_event_t *event) {
+  constexpr int dragThreshold = 8;
+  static lv_coord_t pressX = 0;
+  static bool dragged = false;
+  const auto code = lv_event_get_code(event);
+
+  if (code == LV_EVENT_PRESSED || code == LV_EVENT_PRESSING) {
+    auto *input = lv_indev_get_act();
+    if (!input || lv_indev_get_type(input) != LV_INDEV_TYPE_POINTER) return;
+    lv_point_t point;
+    lv_indev_get_point(input, &point);
+    if (code == LV_EVENT_PRESSED) {
+      displaySuppressSwipe();
+      pressX = point.x;
+      dragged = false;
+    } else if (abs(point.x - pressX) >= dragThreshold) {
+      dragged = true;
+    }
+  } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    const auto *light = static_cast<PanelLight *>(lv_event_get_user_data(event));
+    auto *slider = lv_event_get_target(event);
+    auto *input = lv_indev_get_act();
+    const bool cancelled = code == LV_EVENT_PRESS_LOST ||
+                           (input && lv_indev_get_scroll_obj(input));
+    const bool on = dragged ? lv_slider_get_value(slider) != 0 : !light->on;
+
+    // Show the reported state until Matter confirms the command.
+    lv_slider_set_value(slider, light->on ? 1 : 0, LV_ANIM_OFF);
+    if (!cancelled && on != light->on) lightingPower(*light, on);
+  }
+}
+
 void updateLightTiles() {
   if (!lightList) return;
   constexpr size_t capacity = 64;
@@ -999,13 +1031,8 @@ void updateLightTiles() {
     lv_obj_set_style_bg_color(power, CREAM, LV_PART_KNOB);
     lv_slider_set_range(power, 0, 1);
     lv_slider_set_value(power, light.on ? 1 : 0, LV_ANIM_OFF);
-    lv_obj_add_event_cb(power, [](lv_event_t *) { displaySuppressSwipe(); },
-                        LV_EVENT_PRESSED, nullptr);
-    lv_obj_add_event_cb(power, [](lv_event_t *event) {
-      auto *chosen = static_cast<PanelLight *>(lv_event_get_user_data(event));
-      const bool on = lv_slider_get_value(lv_event_get_target(event)) != 0;
-      if (on != chosen->on) lightingPower(*chosen, on);
-    }, LV_EVENT_RELEASED, &light);
+    lv_obj_add_flag(power, LV_OBJ_FLAG_PRESS_LOCK);
+    lv_obj_add_event_cb(power, lightPowerGesture, LV_EVENT_ALL, &light);
     lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(tile, openLightDetail, LV_EVENT_CLICKED, &light);
   }

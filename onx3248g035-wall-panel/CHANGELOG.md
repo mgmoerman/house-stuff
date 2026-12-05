@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Tap a lamp’s power slider to toggle it, or drag to choose a state. Gestures that start on the slider suppress page swipes.
+
 - Added the Elburg weather page with current conditions, six hourly forecasts, and five upcoming days. Open it from the outdoor-temperature tile or swipe to it before Settings.
 
 - Show the current local date on the dashboard using the synchronized clock.
