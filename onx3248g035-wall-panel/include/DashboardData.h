@@ -5,6 +5,25 @@
 constexpr int TEMPERATURE_PERIOD_COUNT = 5;
 constexpr int TEMPERATURE_POINTS = 12;
 
+constexpr int WEATHER_HOUR_COUNT = 6;
+constexpr int WEATHER_DAY_COUNT = 5;
+
+struct HourlyWeather {
+  time_t time = 0;
+  int code = -1;
+  float temperature = NAN;
+  int rainChance = -1;
+};
+
+struct DailyWeather {
+  time_t date = 0;
+  int code = -1;
+  float high = NAN;
+  float low = NAN;
+  int rainChance = -1;
+  float rainAmount = NAN;
+};
+
 struct DashboardSnapshot {
   bool insideValid = false;
   bool outsideValid = false;
@@ -21,10 +40,18 @@ struct DashboardSnapshot {
   char forecast[24] = "Geen data";
   float forecastMax = NAN;
   float forecastMin = NAN;
+  int forecastCode = -1;
+  float forecastTemperature = NAN;
+  float feelsLike = NAN;
+  int humidity = -1;
+  float windSpeed = NAN;
+  HourlyWeather weatherHours[WEATHER_HOUR_COUNT];
+  DailyWeather weatherDays[WEATHER_DAY_COUNT];
   time_t sunrise = 0;
   time_t sunset = 0;
 };
 
+const char *forecastCondition(int code);
 void dashboardDataBegin();
 void dashboardDataLoop();
 bool dashboardDataTake(DashboardSnapshot &snapshot);

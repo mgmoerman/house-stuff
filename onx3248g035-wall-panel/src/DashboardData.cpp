@@ -11,6 +11,20 @@
 
 #include "Settings.h"
 
+const char *forecastCondition(int code) {
+  if (code == 0) return "Helder";
+  if (code == 1 || code == 2) return "Licht bewolkt";
+  if (code == 3) return "Bewolkt";
+  if (code == 45 || code == 48) return "Mist";
+  if (code >= 51 && code <= 57) return "Motregen";
+  if (code == 65 || code == 67 || code == 82) return "Zware regen";
+  if (code >= 61 && code <= 67) return "Regen";
+  if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "Sneeuw";
+  if (code == 80 || code == 81) return "Regenbuien";
+  if (code >= 95) return "Onweer";
+  return "Geen data";
+}
+
 namespace {
 constexpr uint32_t REFRESH_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t START_RETRY_MS = 5000;
@@ -140,24 +154,18 @@ bool readEnergySeries(const char *range, const char *window, float *values,
   return readSeries(source, source.location.c_str(), range, window, values, maximum);
 }
 
-const char *weatherText(int code) {
-  if (code == 0) return "Helder";
-  if (code <= 3) return "Bewolkt";
-  if (code == 45 || code == 48) return "Mist";
-  if (code <= 67) return "Regen";
-  if (code <= 77) return "Sneeuw";
-  if (code <= 82) return "Buien";
-  if (code >= 95) return "Onweer";
-  return "Wisselend";
-}
-
 bool readForecast(DashboardSnapshot &snapshot) {
   WiFiClientSecure client;
   HTTPClient http;
   client.setInsecure();
   http.setConnectTimeout(1200);
   http.setTimeout(1800);
-  const char *url = "https://api.open-meteo.com/v1/forecast?latitude=52.450&longitude=5.850&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timeformat=unixtime&timezone=Europe%2FAmsterdam&forecast_days=1";
+  const char *url = "https://api.open-meteo.com/v1/forecast?latitude=52.450&longitude=5.850"
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
+      "&hourly=temperature_2m,precipitation_probability,weather_code"
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+      "precipitation_sum,sunrise,sunset&timeformat=unixtime&timezone=Europe%2FAmsterdam"
+      "&forecast_days=6&forecast_hours=6";
   if (!http.begin(client, url)) return false;
   const int status = http.GET();
   Serial.printf("[dashboard] weather status %d\n", status);
@@ -169,15 +177,39 @@ bool readForecast(DashboardSnapshot &snapshot) {
   const DeserializationError error = deserializeJson(doc, http.getString());
   http.end();
   if (error) return false;
-  const int code = doc["current"]["weather_code"] | -1;
-  // Open-Meteo is used only for the weather description and today's range.
-  // The displayed outside temperature comes from InfluxDB (elburg_outside).
-  snapshot.forecastMax = doc["daily"]["temperature_2m_max"][0] | NAN;
-  snapshot.forecastMin = doc["daily"]["temperature_2m_min"][0] | NAN;
-  snapshot.sunrise = doc["daily"]["sunrise"][0] | 0;
-  snapshot.sunset = doc["daily"]["sunset"][0] | 0;
-  snprintf(snapshot.forecast, sizeof(snapshot.forecast), "%s", weatherText(code));
-  return code >= 0 && !isnan(snapshot.forecastMax) && !isnan(snapshot.forecastMin);
+  const JsonObjectConst current = doc["current"];
+  const JsonObjectConst hourly = doc["hourly"];
+  const JsonObjectConst daily = doc["daily"];
+  snapshot.forecastCode = current["weather_code"] | -1;
+  snapshot.forecastTemperature = current["temperature_2m"] | NAN;
+  snapshot.feelsLike = current["apparent_temperature"] | NAN;
+  snapshot.humidity = current["relative_humidity_2m"] | -1;
+  snapshot.windSpeed = current["wind_speed_10m"] | NAN;
+  snapshot.forecastMax = daily["temperature_2m_max"][0] | NAN;
+  snapshot.forecastMin = daily["temperature_2m_min"][0] | NAN;
+  snapshot.sunrise = daily["sunrise"][0] | 0;
+  snapshot.sunset = daily["sunset"][0] | 0;
+  snprintf(snapshot.forecast, sizeof(snapshot.forecast), "%s",
+           forecastCondition(snapshot.forecastCode));
+
+  for (int i = 0; i < WEATHER_HOUR_COUNT; ++i) {
+    auto &hour = snapshot.weatherHours[i];
+    hour.time = hourly["time"][i] | 0;
+    hour.code = hourly["weather_code"][i] | -1;
+    hour.temperature = hourly["temperature_2m"][i] | NAN;
+    hour.rainChance = hourly["precipitation_probability"][i] | -1;
+  }
+  for (int i = 0; i < WEATHER_DAY_COUNT; ++i) {
+    const int nextDay = i + 1;
+    auto &day = snapshot.weatherDays[i];
+    day.date = daily["time"][nextDay] | 0;
+    day.code = daily["weather_code"][nextDay] | -1;
+    day.high = daily["temperature_2m_max"][nextDay] | NAN;
+    day.low = daily["temperature_2m_min"][nextDay] | NAN;
+    day.rainChance = daily["precipitation_probability_max"][nextDay] | -1;
+    day.rainAmount = daily["precipitation_sum"][nextDay] | NAN;
+  }
+  return snapshot.forecastCode >= 0 && !isnan(snapshot.forecastMax) && !isnan(snapshot.forecastMin);
 }
 
 void fetchDashboard() {
