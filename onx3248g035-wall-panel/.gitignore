@@ -3,5 +3,5 @@
 .venv/
 .venv-arm/
 include/AppConfig.local.h
-.secrets/
+.secrets
 backups/

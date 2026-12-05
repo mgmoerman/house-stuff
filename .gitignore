@@ -13,7 +13,7 @@ __pycache__/
 *.local.json
 *.local.yaml
 *.local.env
-**/.secrets/
+**/.secrets
 **/secrets/
 **/backups/
 **/assets/screenshots/
