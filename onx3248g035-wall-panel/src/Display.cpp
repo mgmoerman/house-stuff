@@ -9,6 +9,7 @@
 #include <SPI.h>
 #include <Wire.h>
 #include <esp_heap_caps.h>
+#include <cstring>
 
 #include <lvgl.h>
 
@@ -19,7 +20,11 @@ namespace {
 constexpr uint32_t LCD_SPI_FREQ = 32000000;
 #else
 constexpr uint32_t LCD_SPI_FREQ = 80000000;
+#ifdef PANEL_MATTER_LIGHTING
+constexpr uint16_t LVGL_BUF_LINES = 16;
+#else
 constexpr uint16_t LVGL_BUF_LINES = 40;
+#endif
 #endif
 
 #if defined(BOARD_JC3248W535)
@@ -45,6 +50,9 @@ lv_disp_drv_t displayDriver;
 lv_color_t *pixelBuffer = nullptr;
 #else
 lv_color_t pixelBuffer[LCD_H_RES * LVGL_BUF_LINES];
+#ifdef PANEL_MATTER_LIGHTING
+lv_color_t *screenshotBuffer = nullptr;
+#endif
 #endif
 volatile int pendingSwipe = 0;
 #ifdef PANEL_MATTER_LIGHTING
@@ -84,6 +92,14 @@ void flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *colors) {
 #else
   const uint32_t width = area->x2 - area->x1 + 1;
   const uint32_t height = area->y2 - area->y1 + 1;
+#ifdef PANEL_MATTER_LIGHTING
+  if (screenshotBuffer) {
+    for (uint32_t row = 0; row < height; ++row) {
+      auto *destination = screenshotBuffer + (area->y1 + row) * LCD_H_RES + area->x1;
+      std::memcpy(destination, colors + row * width, width * sizeof(lv_color_t));
+    }
+  }
+#endif
   gfx->draw16bitRGBBitmap(area->x1, area->y1,
                           reinterpret_cast<uint16_t *>(&colors->full), width, height);
 #endif
@@ -214,6 +230,12 @@ void displayBegin() {
   }
   lv_disp_draw_buf_init(&drawBuffer, pixelBuffer, nullptr, LCD_H_RES * LCD_V_RES);
 #else
+#ifdef PANEL_MATTER_LIGHTING
+  screenshotBuffer = static_cast<lv_color_t *>(
+      heap_caps_calloc(LCD_H_RES * LCD_V_RES, sizeof(lv_color_t),
+                       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!screenshotBuffer) Serial.println("[display] Screenshot buffer allocation failed");
+#endif
   lv_disp_draw_buf_init(&drawBuffer, pixelBuffer, nullptr,
                         LCD_H_RES * LVGL_BUF_LINES);
 #endif
@@ -272,6 +294,11 @@ void displaySetBrightness(uint8_t percent) {
 
 size_t displayScreenshotSize() {
 #if defined(BOARD_JC3248W535)
+  if (!pixelBuffer) return 0;
+#elif defined(PANEL_MATTER_LIGHTING)
+  if (!screenshotBuffer) return 0;
+#endif
+#if defined(BOARD_JC3248W535) || defined(PANEL_MATTER_LIGHTING)
   return strlen("P6\n320 480\n255\n") + LCD_H_RES * LCD_V_RES * 3U;
 #else
   return 0;
@@ -280,12 +307,17 @@ size_t displayScreenshotSize() {
 
 bool displayWriteScreenshot(Print &output) {
 #if defined(BOARD_JC3248W535)
-  if (!pixelBuffer) return false;
+  const lv_color_t *frame = pixelBuffer;
+#elif defined(PANEL_MATTER_LIGHTING)
+  const lv_color_t *frame = screenshotBuffer;
+#endif
+#if defined(BOARD_JC3248W535) || defined(PANEL_MATTER_LIGHTING)
+  if (!frame) return false;
   output.print("P6\n320 480\n255\n");
   uint8_t row[LCD_H_RES * 3];
   for (int y = 0; y < LCD_V_RES; ++y) {
     for (int x = 0; x < LCD_H_RES; ++x) {
-      const uint16_t pixel = pixelBuffer[y * LCD_H_RES + x].full;
+      const uint16_t pixel = frame[y * LCD_H_RES + x].full;
       row[x * 3] = ((pixel >> 11) & 0x1F) * 255 / 31;
       row[x * 3 + 1] = ((pixel >> 5) & 0x3F) * 255 / 63;
       row[x * 3 + 2] = (pixel & 0x1F) * 255 / 31;

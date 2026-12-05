@@ -1,14 +1,23 @@
 get_filename_component(panel "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(deps "${panel}/.pio/libdeps/jc3248w535")
+set(PANEL_BOARD "jc3248w535" CACHE STRING "Matter dashboard board")
+set(libraries "GFX Library for Arduino" "ArduinoJson" "DallasTemperature" "OneWire" "lvgl")
+if(PANEL_BOARD STREQUAL "jc3248w535")
+    set(board_definition BOARD_JC3248W535=1)
+elseif(PANEL_BOARD STREQUAL "onx3248g035")
+    list(APPEND libraries "Adafruit BusIO" "Adafruit CST8XX Library" "Adafruit PCF8574")
+else()
+    message(FATAL_ERROR "Unknown PANEL_BOARD: ${PANEL_BOARD}")
+endif()
+set(deps "${panel}/.pio/libdeps/${PANEL_BOARD}")
 set(sources)
 set(headers "${panel}/include" "${CMAKE_CURRENT_LIST_DIR}")
 file(GLOB dashboard_sources "${panel}/src/*.cpp")
 list(APPEND sources ${dashboard_sources} Lighting.cpp DnsCoreLock.cpp)
 
-foreach(library IN ITEMS "GFX Library for Arduino" "ArduinoJson" "DallasTemperature" "OneWire" "lvgl")
+foreach(library IN LISTS libraries)
     set(root "${deps}/${library}")
     if(NOT EXISTS "${root}")
-        message(FATAL_ERROR "Install the JC3248W535 PlatformIO libraries before building: ${root}")
+        message(FATAL_ERROR "Install the ${PANEL_BOARD} PlatformIO libraries before building: ${root}")
     endif()
     if(EXISTS "${root}/src")
         list(APPEND headers "${root}/src" "${root}")
@@ -29,7 +38,7 @@ idf_component_register(SRCS ${sources} INCLUDE_DIRS ${headers}
 target_link_options(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=dns_clear_cache" "-Wl,-u,__wrap_dns_clear_cache")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
-    PANEL_MATTER_LIGHTING=1 BOARD_JC3248W535=1 BOARD_HAS_PSRAM ARDUINO_USB_MODE=1 ARDUINO_USB_CDC_ON_BOOT=1
+    PANEL_MATTER_LIGHTING=1 ${board_definition} BOARD_HAS_PSRAM ARDUINO_USB_MODE=1 ARDUINO_USB_CDC_ON_BOOT=1
     LV_CONF_SKIP LV_MEM_CUSTOM=1 LV_COLOR_DEPTH=16 LV_COLOR_16_SWAP=0
     LV_MEM_CUSTOM_INCLUDE="PanelLvMemory.h"
     LV_MEM_CUSTOM_ALLOC=panelLvAlloc LV_MEM_CUSTOM_REALLOC=panelLvRealloc

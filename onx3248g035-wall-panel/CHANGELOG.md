@@ -2,6 +2,8 @@
 
 ## 2026-12-05
 
+- Added the Matter release target for ONX3248G035 with the same IKEA lighting controls and USB screenshots as JC3248W535. Added a shared build check for both boards.
+
 - Prepared both board targets for source checkout builds with credentials supplied through local files or on the panel. Matter commissioning uses saved or explicitly configured local peer IDs.
 
 - Consolidated temperature and energy history reads into a shared InfluxDB query path. The sources, filters, time ranges, and graph alignment are unchanged.

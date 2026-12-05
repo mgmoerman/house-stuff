@@ -2,7 +2,7 @@
 
 Portrait dashboard for the ONX3248G035 and JC3248W535. The home screen reads
 temperatures and history from InfluxDB and conditions from Open-Meteo. The
-JC3248W535 Matter build includes IKEA lighting control. The heat-pump and power
+Matter builds for both panels include IKEA lighting control. The heat-pump and power
 pages can show empty states when their sources are unavailable.
 
 ## Configure locally
@@ -30,33 +30,38 @@ peripheral functions.
 
 ## Build locally
 
-Install PlatformIO and build both Arduino board variants from this folder.
+The release targets for both panels use the same Matter application. Install
+the board libraries with PlatformIO from this directory:
 
 ```sh
-pio run -e onx3248g035 -e jc3248w535
+pio pkg install -e onx3248g035 -e jc3248w535
 ```
 
-Use the matching environment to flash an Arduino-only build. To build the
-Matter-enabled JC3248W535 image, first run the JC3248W535 PlatformIO build
-to install the display libraries. Then install ESP-IDF **v5.5.5** and ESP-Matter
-at **71d5d9b787f71e9c3795bcadd19dd0a506b51b2c**, including their submodules
-and tools, outside this repository. For the SDK adjustments used by the
-verified local build, see [Matter build patches](matter-dashboard/patches/README.md).
-Export both SDK environments and build:
+Install ESP-IDF **v5.5.5** and ESP-Matter at
+**71d5d9b787f71e9c3795bcadd19dd0a506b51b2c**, including their submodules and
+tools, outside this repository. For the SDK adjustments used by the verified
+local build, see [Matter build patches](matter-dashboard/patches/README.md).
 
 ```sh
 . /path/to/esp-idf/export.sh
 export ESP_MATTER_PATH=/path/to/esp-matter
 . "$ESP_MATTER_PATH/export.sh"
-cd matter-dashboard
-idf.py -D IDF_TARGET=esp32s3 build
+scripts/build-matter-panels.sh
 ```
 
-For initial Matter installation use the IDF flash target with the correct USB
-port. For an existing installation with the same partition layout, use its
-documented app-only update method to preserve saved settings and pairings.
-Verify the flash hash and check the home, lighting, heat-pump, and settings
-pages after reboot.
+The check builds both boards with the same application features. The two
+images are under `matter-dashboard/build/onx3248g035/` and
+`matter-dashboard/build/jc3248w535/`. The board choice changes the display
+and touch drivers. Both Matter images include IKEA commissioning and control,
+InfluxDB, weather, the settings pages, and USB screenshots. PlatformIO-only
+builds are available for driver development without Matter.
+
+Check the board label and USB port before flashing. For an existing Matter
+installation with the same partition layout, use an app-only update to
+preserve saved settings and pairings. A panel moving from the Arduino-only
+build needs an initial Matter installation and may need reconfiguration.
+On each board, check boot, display and touch, live data, and IKEA pairing
+and control before releasing firmware.
 
 ## Memory allocation
 
