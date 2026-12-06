@@ -55,6 +55,22 @@ lv_color_t *screenshotBuffer = nullptr;
 #endif
 #endif
 volatile int pendingSwipe = 0;
+uint8_t requestedBrightness = 100;
+bool screenSleeping = false;
+bool wakeTouchHeld = false;
+
+void applyBacklight() {
+  // A small quadratic curve gives the slider a more natural visual response.
+  const uint32_t duty = static_cast<uint32_t>(requestedBrightness) *
+                        requestedBrightness * 255U / 10000U;
+  analogWrite(LCD_BL_PIN, screenSleeping ? 0 : constrain(static_cast<int>(duty), 1, 255));
+}
+
+void wakeScreen() {
+  screenSleeping = false;
+  applyBacklight();
+}
+
 #ifdef PANEL_MATTER_LIGHTING
 lv_point_t usbTapPoint{};
 uint32_t usbTapUntil = 0;
@@ -154,6 +170,15 @@ void readTouch(lv_indev_drv_t *, lv_indev_data_t *data) {
     lastX = constrain(point.x, 0, static_cast<int16_t>(LCD_H_RES - 1));
     lastY = constrain(point.y, 0, static_cast<int16_t>(LCD_V_RES - 1));
 #endif
+    if (screenSleeping) {
+      wakeScreen();
+      wakeTouchHeld = true;
+    }
+    if (wakeTouchHeld) {
+      data->state = LV_INDEV_STATE_REL;
+      data->point = {lastX, lastY};
+      return;
+    }
     if (!wasPressed) {
 #ifdef PANEL_MATTER_LIGHTING
       suppressSwipe = false;
@@ -164,6 +189,17 @@ void readTouch(lv_indev_drv_t *, lv_indev_data_t *data) {
     }
     data->state = LV_INDEV_STATE_PR;
   } else {
+    if (wakeTouchHeld) {
+#if defined(BOARD_JC3248W535)
+      // Treat the controller's short report gaps as part of the wake touch.
+      if (now - lastTouchSeenMs < RELEASE_DEBOUNCE_MS) {
+        data->state = LV_INDEV_STATE_REL;
+        data->point = {lastX, lastY};
+        return;
+      }
+#endif
+      wakeTouchHeld = false;
+    }
 #if defined(BOARD_JC3248W535)
     // This controller occasionally misses one or more polls while a finger is
     // still down. Do not turn those short gaps into separate swipe gestures.
@@ -206,7 +242,7 @@ void displayBegin() {
   gfx->setRotation(0);
   gfx->fillScreen(RGB565_BLACK);
   pinMode(LCD_BL_PIN, OUTPUT);
-  analogWrite(LCD_BL_PIN, 255);
+  applyBacklight();
 
 #if !defined(BOARD_JC3248W535)
   if (!touch.begin(&Wire, CST826_ADDR)) {
@@ -269,6 +305,10 @@ void displaySuppressSwipe() { suppressSwipe = true; }
 
 void displayUsbTap(int x, int y) {
   if (x < 0 || x >= LCD_H_RES || y < 0 || y >= LCD_V_RES) return;
+  if (screenSleeping) {
+    wakeScreen();
+    return;
+  }
   usbTapPoint.x = x;
   usbTapPoint.y = y;
   usbTapUntil = millis() + 85;
@@ -283,13 +323,16 @@ int displayTakeSwipe() {
 }
 
 void displaySetBrightness(uint8_t percent) {
-  static int lastPercent = -1;
   percent = constrain(percent, 1, 100);
-  if (percent == lastPercent) return;
-  lastPercent = percent;
-  // A small quadratic curve gives the slider a more natural visual response.
-  const uint32_t duty = (static_cast<uint32_t>(percent) * percent * 255U) / 10000U;
-  analogWrite(LCD_BL_PIN, constrain(static_cast<int>(duty), 1, 255));
+  if (percent == requestedBrightness) return;
+  requestedBrightness = percent;
+  if (!screenSleeping) applyBacklight();
+}
+
+void displaySleep() {
+  screenSleeping = true;
+  pendingSwipe = 0;
+  applyBacklight();
 }
 
 size_t displayScreenshotSize() {

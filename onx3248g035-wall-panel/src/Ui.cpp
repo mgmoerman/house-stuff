@@ -421,11 +421,25 @@ void addDots(lv_obj_t *screen, int selected) {
   }
 }
 
+void addScreenSleepButton(lv_obj_t *screen) {
+  auto *button = lv_btn_create(screen);
+  lv_obj_set_pos(button, 253, 7);
+  lv_obj_set_size(button, 31, 35);
+  lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_color(button, BROWN, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
+  lv_obj_set_style_shadow_width(button, 0, 0);
+  auto *icon = label(button, LV_SYMBOL_POWER, &lv_font_montserrat_18, SAND);
+  lv_obj_center(icon);
+  lv_obj_add_event_cb(button, [](lv_event_t *) { displaySleep(); }, LV_EVENT_CLICKED, nullptr);
+}
+
 void addTopLevelHeader(lv_obj_t *screen, int page, const char *title) {
   lv_obj_t *titleLabel = label(screen, title, &lv_font_montserrat_18, CREAM);
   lv_obj_set_pos(titleLabel, 16, 17);
   clockLabels[page] = label(screen, "14:32", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(clockLabels[page], 232, 17);
+  lv_obj_set_pos(clockLabels[page], 201, 17);
+  addScreenSleepButton(screen);
   wifiLabels[page] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
   lv_obj_set_pos(wifiLabels[page], 287, 18);
 }
@@ -742,6 +756,7 @@ lv_obj_t *buildGeneral() {
   lv_obj_set_pos(dateLabel, 17, 43);
   wifiLabels[GENERAL] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_24, CREAM);
   lv_obj_align(wifiLabels[GENERAL], LV_ALIGN_TOP_RIGHT, -15, 17);
+  addScreenSleepButton(screen);
 
   insideTempLabel = label(screen, "--,- C", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(insideTempLabel, 66, 96);
