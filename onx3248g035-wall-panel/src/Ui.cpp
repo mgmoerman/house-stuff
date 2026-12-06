@@ -56,6 +56,8 @@ lv_obj_t *forecastLabel = nullptr;
 lv_obj_t *forecastRangeLabel = nullptr;
 lv_obj_t *usageValueLabel = nullptr;
 lv_obj_t *heatPumpValueLabel = nullptr;
+lv_obj_t *pumpStatus[HEAT_PUMP_COUNT]{};
+lv_obj_t *pumpValues[HEAT_PUMP_COUNT][4]{};
 lv_obj_t *weatherIconImage = nullptr;
 #ifdef PANEL_MATTER_LIGHTING
 struct RoomButton {
@@ -1361,17 +1363,20 @@ lv_obj_t *buildHeatPumps() {
   addTopLevelHeader(screen, HEAT_PUMPS, "Warmtepompen");
   const int ys[] = {76, 276};
   const lv_color_t colors[] = {CREAM, DARK_TEXT};
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
     lv_obj_t *status = label(screen, "Geen data", &lv_font_montserrat_18, colors[i]);
+    pumpStatus[i] = status;
     lv_obj_set_pos(status, 111, ys[i]);
     const int valueY = i == 0 ? 130 : 331;
     const int lowerY = i == 0 ? 180 : 382;
     const int xs[] = {33, 180};
     for (int j = 0; j < 2; ++j) {
       lv_obj_t *top = label(screen, "-- °C", &lv_font_montserrat_24, colors[i]);
+      pumpValues[i][j] = top;
       lv_obj_set_pos(top, xs[j], valueY);
       lv_obj_t *bottom = label(screen, j == 0 ? "-- °C" : "-- kW",
                                &lv_font_montserrat_24, colors[i]);
+      pumpValues[i][j + 2] = bottom;
       lv_obj_set_pos(bottom, xs[j], lowerY);
     }
     lv_obj_t *hotspot = lv_obj_create(screen);
@@ -2066,10 +2071,34 @@ void uiSetLivingRoomTemperature(float celsius, bool valid) {
   sensorValid = valid;
 }
 
+void updateHeatPumpReadings(const DashboardSnapshot &snapshot) {
+  int active = 0;
+  int known = 0;
+  for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
+    const auto &pump = snapshot.heatPumps[i];
+    const bool powerKnown = isfinite(pump.watts);
+    if (powerKnown) ++known;
+    if (pump.active()) ++active;
+    lv_label_set_text(pumpStatus[i], powerKnown ? (pump.active() ? "Actief" : "Stand-by") : "Geen data");
+
+    const float values[] = {pump.supply, pump.returnTemperature, pump.delta, pump.watts / 1000.0F};
+    for (int j = 0; j < 4; ++j) {
+      char text[24];
+      if (!isfinite(values[j])) snprintf(text, sizeof(text), "%s", j == 3 ? "-- kW" : "-- °C");
+      else snprintf(text, sizeof(text), j == 3 ? "%.2f kW" : "%.1f °C", values[j]);
+      setResponsiveText(pumpValues[i][j], text, 119, &lv_font_montserrat_24, &lv_font_montserrat_18, 8);
+    }
+  }
+  char text[20] = "-- actief";
+  if (active || known == HEAT_PUMP_COUNT) snprintf(text, sizeof(text), "%d actief", active);
+  setResponsiveText(heatPumpValueLabel, text, 80, &lv_font_montserrat_18, &lv_font_montserrat_14, 10);
+}
+
 void uiSetDashboardData(const DashboardSnapshot &snapshot) {
   if (static_cast<int32_t>(visualTestUntil - millis()) > 0) return;
   lastDashboardSnapshot = snapshot;
   updateWeatherPage(snapshot);
+  updateHeatPumpReadings(snapshot);
   haveDashboardSnapshot = true;
   if (snapshot.insideValid) {
     latestTemperature = snapshot.inside;

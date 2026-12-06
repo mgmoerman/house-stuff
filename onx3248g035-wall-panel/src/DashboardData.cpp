@@ -212,8 +212,57 @@ bool readForecast(DashboardSnapshot &snapshot) {
   return snapshot.forecastCode >= 0 && !isnan(snapshot.forecastMax) && !isnan(snapshot.forecastMin);
 }
 
+void readHeatPumps(DashboardSnapshot &snapshot) {
+  const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
+      "  |> range(start: -15m)\n"
+      "  |> filter(fn: (r) => r._field == \"value\" and "
+      "((r._measurement == \"temperature\" and r.sensor =~ /^(6kw|9kw)-(ta|tr|dt)$/) or "
+      "(r._measurement == \"power\" and r.sensor =~ /^heatpump-(6|9)kw$/)))\n"
+      "  |> group(columns: [\"sensor\"])\n"
+      "  |> sort(columns: [\"_time\"])\n"
+      "  |> last()\n"
+      "  |> keep(columns: [\"sensor\", \"_value\"])\n"
+      "  |> group()";
+  String csv;
+  if (!influxQuery(flux, csv)) return;
+
+  int sensorColumn = -1;
+  int valueColumn = -1;
+  int start = 0;
+  while (start < static_cast<int>(csv.length())) {
+    int end = csv.indexOf('\n', start);
+    if (end < 0) end = csv.length();
+    String line = csv.substring(start, end);
+    line.trim();
+    start = end + 1;
+    if (line.isEmpty() || line[0] == '#') continue;
+    const int headerValue = csvColumn(line, "_value");
+    if (headerValue >= 0) {
+      valueColumn = headerValue;
+      sensorColumn = csvColumn(line, "sensor");
+      continue;
+    }
+    if (sensorColumn < 0 || valueColumn < 0) continue;
+    const String sensor = csvValue(line, sensorColumn);
+    const String raw = csvValue(line, valueColumn);
+    char *tail = nullptr;
+    const float value = strtof(raw.c_str(), &tail);
+    if (tail == raw.c_str() || *tail || !isfinite(value)) continue;
+
+    if (sensor == "heatpump-6kw") snapshot.heatPumps[0].watts = value;
+    else if (sensor == "heatpump-9kw") snapshot.heatPumps[1].watts = value;
+    else if (sensor == "6kw-ta") snapshot.heatPumps[0].supply = value;
+    else if (sensor == "9kw-ta") snapshot.heatPumps[1].supply = value;
+    else if (sensor == "6kw-tr") snapshot.heatPumps[0].returnTemperature = value;
+    else if (sensor == "9kw-tr") snapshot.heatPumps[1].returnTemperature = value;
+    else if (sensor == "6kw-dt") snapshot.heatPumps[0].delta = value;
+    else if (sensor == "9kw-dt") snapshot.heatPumps[1].delta = value;
+  }
+}
+
 void fetchDashboard() {
   DashboardSnapshot snapshot;
+  readHeatPumps(snapshot);
   float value[1];
   snapshot.insideValid = readTemperatureSeries("woonkamer", "2h", nullptr, value, 1);
   if (snapshot.insideValid) snapshot.inside = value[0];

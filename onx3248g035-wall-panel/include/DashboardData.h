@@ -24,7 +24,20 @@ struct DailyWeather {
   float rainAmount = NAN;
 };
 
+constexpr int HEAT_PUMP_COUNT = 2;
+constexpr float HEAT_PUMP_ACTIVE_WATTS = 300.0F;
+
+struct HeatPumpReading {
+  float supply = NAN;
+  float returnTemperature = NAN;
+  float delta = NAN;
+  float watts = NAN;
+
+  bool active() const { return isfinite(watts) && watts > HEAT_PUMP_ACTIVE_WATTS; }
+};
+
 struct DashboardSnapshot {
+  HeatPumpReading heatPumps[HEAT_PUMP_COUNT];
   bool insideValid = false;
   bool outsideValid = false;
   bool periodValid[TEMPERATURE_PERIOD_COUNT] = {};

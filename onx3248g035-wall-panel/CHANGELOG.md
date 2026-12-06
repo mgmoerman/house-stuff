@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Show live supply, return, delta and power for both heat pumps. Count pumps above 300 W as active and treat readings older than 15 minutes as unavailable.
+
 - Align the header controls, giving the Home power button more space beside Wi-Fi.
 
 - Replace the home chart with Woonkamer and Kantoor light controls. The lamp detail screen can save a room on this panel when a lamp name does not identify it.
