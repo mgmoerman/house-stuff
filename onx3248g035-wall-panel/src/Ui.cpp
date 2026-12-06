@@ -847,7 +847,7 @@ lv_obj_t *buildGeneral() {
   buildHomeRoomButtons(screen);
 
   usageSourceLabel = label(screen, "WP", &lv_font_montserrat_14, SAND);
-  lv_obj_set_pos(usageSourceLabel, 122, 390);
+  lv_obj_set_pos(usageSourceLabel, 128, 385);
   lv_obj_add_flag(usageSourceLabel, LV_OBJ_FLAG_HIDDEN);
   usageValueLabel = label(screen, "-- kW", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(usageValueLabel, 64, 410);
@@ -1444,7 +1444,7 @@ void updatePumpHistory() {
   if (isfinite(reading.delta)) snprintf(delta, sizeof(delta), "%.1f °C", reading.delta);
   const char *status = !isfinite(reading.watts) ? "Geen data" :
                        reading.active() ? "Actief" : "Stand-by";
-  lv_label_set_text_fmt(pumpHistoryStats, "%s   ΔT %s   %s", power, delta, status);
+  lv_label_set_text_fmt(pumpHistoryStats, "%s   dT %s   %s", power, delta, status);
 }
 
 void pumpHistoryPeriodEvent(lv_event_t *event) {
