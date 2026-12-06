@@ -11,17 +11,20 @@ def run_panel_checks(port, require_live_data):
     def send(command):
         port.write(f"panel {command}\n".encode("ascii"))
 
-    def read_state():
+    def read_reply(command, prefix):
         # Drop asynchronous logs and responses left over from an earlier request.
         port.reset_input_buffer()
-        send("state")
+        send(command)
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
             response = port.readline().decode("utf-8", errors="replace").strip()
-            if response.startswith("PANEL STATE "):
-                route, *values = response.split()[2:]
-                return route, *map(int, values)
-        raise RuntimeError("No panel state response. Check USB and the installed firmware.")
+            if response.startswith(prefix):
+                return response[len(prefix):]
+        raise RuntimeError(f"No reply to {command}. Check USB and the installed firmware.")
+
+    def read_state():
+        route, *values = read_reply("state", "PANEL STATE ").split()
+        return route, *map(int, values)
 
     def expect(route, command=None, pump=None, period=None):
         if command:
@@ -49,7 +52,13 @@ def run_panel_checks(port, require_live_data):
                     raise RuntimeError("The live dashboard refresh did not complete")
                 time.sleep(2)
 
-        for route in ("lighting", "heat-pumps", "weather", "settings"):
+        expect("lighting", "swipe left")
+        if int(read_reply("lights", "PANEL LIGHTS ")):
+            tap(60, 85, "light-detail")
+            tap(25, 27, "lighting")
+        else:
+            print("SKIP lamp detail: no paired lamp is currently discoverable", flush=True)
+        for route in ("heat-pumps", "weather", "settings"):
             expect(route, "swipe left")
         expect("settings", "swipe left")
         for route in ("weather", "heat-pumps", "lighting", "home"):
