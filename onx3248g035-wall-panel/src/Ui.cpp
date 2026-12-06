@@ -928,10 +928,8 @@ void openLightDetail(lv_event_t *event) {
   auto *warmth = label(controls, "Wittemperatuur", &lv_font_montserrat_18, CREAM);
   lv_obj_set_pos(warmth, 16, 100);
   if (detailLight.tunable) {
-    const int low = max(250, static_cast<int>(detailLight.coolest));
-    const int high = detailLight.warmest ? detailLight.warmest : 454;
-    const int value = high > low ? (detailLight.temperature - low) * 100 / (high - low) : 0;
-    lightSlider(controls, 23, 140, 258, constrain(value, 0, 100), [](lv_event_t *ev) {
+    const int value = lightingWhiteWarmth(detailLight);
+    lightSlider(controls, 23, 140, 258, max(value, 0), [](lv_event_t *ev) {
       lightingTemperature(detailLight, lv_slider_get_value(lv_event_get_target(ev)));
     });
     lv_obj_set_pos(label(controls, "Wit", &lv_font_montserrat_14, SAND), 16, 164);
@@ -986,6 +984,34 @@ void lightPowerGesture(lv_event_t *event) {
   }
 }
 
+void updateGroupWarmth(const PanelLight *lights, size_t count) {
+  if (!allWarmthSlider || lv_obj_has_state(allWarmthSlider, LV_STATE_PRESSED)) return;
+  unsigned allSum = 0;
+  unsigned allCount = 0;
+  unsigned onSum = 0;
+  unsigned onCount = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const int warmth = lightingWhiteWarmth(lights[i]);
+    if (warmth < 0) continue;
+    allSum += warmth;
+    ++allCount;
+    if (lights[i].on) {
+      onSum += warmth;
+      ++onCount;
+    }
+  }
+  const unsigned samples = onCount ? onCount : allCount;
+  const lv_opa_t opacity = samples ? LV_OPA_COVER : LV_OPA_TRANSP;
+  if (lv_obj_get_style_bg_opa(allWarmthSlider, LV_PART_KNOB) != opacity) {
+    lv_obj_set_style_bg_opa(allWarmthSlider, opacity, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(allWarmthSlider, opacity, LV_PART_INDICATOR);
+  }
+  if (samples) {
+    const unsigned sum = onCount ? onSum : allSum;
+    lv_slider_set_value(allWarmthSlider, (sum + samples / 2) / samples, LV_ANIM_OFF);
+  }
+}
+
 void updateLightTiles() {
   if (!lightList) return;
   constexpr size_t capacity = 64;
@@ -996,7 +1022,8 @@ void updateLightTiles() {
         heap_caps_calloc(capacity, sizeof(PanelLight), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   }
   if (!snapshot || !displayedLights) return;
-  const size_t count = lightingSnapshot(snapshot, 64);
+  const size_t count = lightingSnapshot(snapshot, capacity);
+  updateGroupWarmth(snapshot, count);
   bool changed = count != displayedLightCount || lv_obj_get_child_cnt(lightList) == 0;
   for (size_t i = 0; !changed && i < count; ++i) {
     const auto &a = snapshot[i];
@@ -1058,6 +1085,12 @@ lv_obj_t *buildLighting() {
     lv_label_set_text(lv_obj_get_child(eveningButton, 0),
                       eveningLights ? "Avondmodus: aan" : "Avondmodus: uit");
   });
+  updateGroupWarmth(nullptr, 0);
+  lv_obj_add_event_cb(allWarmthSlider, [](lv_event_t *event) {
+    auto *slider = lv_event_get_target(event);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
+  }, LV_EVENT_PRESSED, nullptr);
   lightButton(screen, 7, 358, 149, 42, "Alles aan", TERRACOTTA,
               [](lv_event_t *) { lightingAll(true); });
   lightButton(screen, 164, 358, 149, 42, "Alles uit", OLIVE,
@@ -1130,7 +1163,9 @@ WeatherRow dailyRows[WEATHER_DAY_COUNT]{};
 lv_obj_t *weatherNowIcon = nullptr;
 lv_obj_t *weatherNowTemperature = nullptr;
 lv_obj_t *weatherNowCondition = nullptr;
-lv_obj_t *weatherNowDetails = nullptr;
+lv_obj_t *weatherFeelsLike = nullptr;
+lv_obj_t *weatherHumidity = nullptr;
+lv_obj_t *weatherWind = nullptr;
 
 lv_obj_t *weatherLabel(lv_obj_t *parent, const char *text, int x, int y, int width,
                         const lv_font_t *font, lv_color_t color,
@@ -1171,7 +1206,9 @@ lv_obj_t *buildWeather() {
   weatherNowIcon = forecastIcon(today, 9, 14, 108);
   weatherNowTemperature = weatherLabel(today, "--", 62, 16, 75, &lv_font_montserrat_32, CREAM);
   weatherNowCondition = weatherLabel(today, "Weer laden...", 137, 13, 156, &lv_font_montserrat_18, CREAM);
-  weatherNowDetails = weatherLabel(today, "", 10, 59, 284, &lv_font_montserrat_14, SAND);
+  weatherFeelsLike = weatherLabel(today, "", 137, 38, 156, &lv_font_montserrat_14, SAND);
+  weatherHumidity = weatherLabel(today, "", 10, 59, 174, &lv_font_montserrat_14, SAND);
+  weatherWind = weatherLabel(today, "", 184, 59, 110, &lv_font_montserrat_14, SAND);
   shape(today, 10, 82, 284, 1, SAND, 0);
   for (int i = 0; i < WEATHER_HOUR_COUNT; ++i) {
     const int x = 5 + i * 49;
@@ -1211,12 +1248,15 @@ void updateWeatherPage(const DashboardSnapshot &snapshot) {
   updateForecastIcon(weatherNowIcon, snapshot.forecastCode);
   lv_label_set_text(weatherNowCondition,
       snapshot.forecastValid ? snapshot.forecast : "Geen weerdata");
-  char detail[64] = "";
-  if (isfinite(snapshot.feelsLike) && snapshot.humidity >= 0 && isfinite(snapshot.windSpeed)) {
-    snprintf(detail, sizeof(detail), "Voelt %.0f°  |  %d%%  |  %.0f km/h",
-             snapshot.feelsLike, snapshot.humidity, snapshot.windSpeed);
-  }
-  lv_label_set_text(weatherNowDetails, detail);
+  char detail[40] = "";
+  if (isfinite(snapshot.feelsLike)) snprintf(detail, sizeof(detail), "Voelt als %.0f°", snapshot.feelsLike);
+  lv_label_set_text(weatherFeelsLike, detail);
+  if (snapshot.humidity >= 0) snprintf(detail, sizeof(detail), "Luchtvochtigheid %d%%", snapshot.humidity);
+  else snprintf(detail, sizeof(detail), "Luchtvochtigheid --");
+  lv_label_set_text(weatherHumidity, detail);
+  if (isfinite(snapshot.windSpeed)) snprintf(detail, sizeof(detail), "Wind %.0f km/h", snapshot.windSpeed);
+  else snprintf(detail, sizeof(detail), "Wind --");
+  lv_label_set_text(weatherWind, detail);
 
   for (int i = 0; i < WEATHER_HOUR_COUNT; ++i) {
     const auto &hour = snapshot.weatherHours[i];

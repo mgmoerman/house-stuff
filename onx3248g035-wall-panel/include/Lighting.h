@@ -11,6 +11,7 @@ struct PanelLight {
   char name[64];
   int level = -1;
   uint16_t temperature = 0;
+  int colorMode = -1;
   uint16_t coolest = 0;
   uint16_t warmest = 0;
   bool xyColor = false;
@@ -26,6 +27,7 @@ const char *lightingPairStatus();
 void lightingPower(const PanelLight &light, bool on);
 void lightingAll(bool on);
 void lightingWarmth(bool evening);
+int lightingWhiteWarmth(const PanelLight &light);
 void lightingTemperatureAll(unsigned warmth);
 void lightingTemperature(const PanelLight &light, unsigned warmth);
 void lightingBrightness(const PanelLight &light, unsigned percent);
