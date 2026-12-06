@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Add a power button next to Wi-Fi on the main pages. Touch the screen to restore the backlight without activating the underlying control.
+
 - Remove the red, yellow, and blue lamp-detail presets. Keep brightness and white-temperature controls.
 
 - Label humidity and wind explicitly on the weather page.
