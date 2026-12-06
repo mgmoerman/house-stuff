@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- Plot supply and return history for both heat pumps. Use a five-minute freshness window when counting active pumps.
 - Use live heat-pump meter readings for Verbruik history when the configured energy series is unavailable.
 - Add a USB regression check for page navigation, touch targets, and live history coverage.
 - Add glyphs for delta and Dutch letters with a diaeresis where the UI uses them.
