@@ -453,11 +453,11 @@ void addTopLevelHeader(lv_obj_t *screen, int page, const char *title = nullptr) 
     clockLabels[page] = label(screen, "--:--", &lv_font_montserrat_14, SAND);
     lv_obj_set_pos(clockLabels[page], 12, 24);
   }
-  addScreenSleepButton(screen, 152);
+  addScreenSleepButton(screen, 164);
   wifiLabels[page] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
   lv_obj_set_width(wifiLabels[page], 27);
   lv_obj_set_style_text_align(wifiLabels[page], LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(wifiLabels[page], 187, 15);
+  lv_obj_set_pos(wifiLabels[page], 195, 15);
 
   const char *icons[] = {LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
   for (int i = 0; i < 2; ++i) {

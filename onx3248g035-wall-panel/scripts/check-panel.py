@@ -54,7 +54,7 @@ def run_panel_checks(port, require_live_data, require_solar_data):
 
         tap(160, 462, "home")
         # A tap on an arrow wakes the display without activating that arrow.
-        tap(167, 25, "home")
+        tap(179, 25, "home")
         tap(292, 25, "home")
         tap(292, 25, "lighting")
         if int(read_reply("lights", "PANEL LIGHTS ")):
