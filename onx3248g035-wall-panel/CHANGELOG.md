@@ -2,6 +2,10 @@
 
 ## 2026-12-06
 
+- Label humidity and wind explicitly on the weather page.
+
+- Start and refresh the group white-to-warm slider from the lamps’ reported white temperatures. Keep its position steady while dragging.
+
 - Tap a lamp’s power slider to toggle it, or drag to choose a state. Gestures that start on the slider suppress page swipes.
 
 - Added the Elburg weather page with current conditions, six hourly forecasts, and five upcoming days. Open it from the outdoor-temperature tile or swipe to it before Settings.

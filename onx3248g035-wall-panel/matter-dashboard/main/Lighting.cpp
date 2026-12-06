@@ -22,7 +22,14 @@ using chip::TLV::TLVReader;
 struct Peer { uint64_t node; bool bridge; };
 std::vector<Peer> peers;
 std::vector<PanelLight> lights;
-struct DetailJob { PanelLight light; bool bridge; unsigned step; };
+struct DetailJob {
+  PanelLight light;
+  bool bridge;
+  unsigned step;
+  bool whiteStateOnly = false;
+};
+constexpr unsigned COLOR_MODE_STEP = 8;
+constexpr uint8_t WHITE_COLOR_MODE = 2;
 std::vector<DetailJob> detailJobs;
 uint32_t lastDetail = 0;
 Preferences store;
@@ -104,7 +111,7 @@ void readDetails(const PanelLight &light, bool bridge, unsigned step) {
             }
           }
         });
-  } else if (!bridge) {
+  } else if (step == 7 && !bridge) {
     read(light.node, 0, 40, 3,
         [endpoint = light.endpoint](uint64_t node, const auto &, TLVReader *data, const StatusIB &) {
           auto *item = find(node, endpoint);
@@ -114,6 +121,13 @@ void readDetails(const PanelLight &light, bool bridge, unsigned step) {
           const size_t copied = std::min(label.size(), sizeof(item->name) - 1);
           memcpy(item->name, label.data(), copied);
           item->name[copied] = '\0';
+        });
+  } else if (step == COLOR_MODE_STEP) {
+    read(light.node, light.endpoint, 768, 8,
+        [](uint64_t node, const auto &path, TLVReader *data, const StatusIB &) {
+          auto *item = find(node, path.mEndpointId);
+          uint8_t mode = 0;
+          if (item && data && data->Get(mode) == CHIP_NO_ERROR) item->colorMode = mode;
         });
   }
 }
@@ -128,6 +142,12 @@ void refresh(const Peer &peer, bool verify = false) {
         auto *light = find(node, path.mEndpointId);
         if (light) {
           light->on = on;
+          if (light->tunable && std::none_of(detailJobs.begin(), detailJobs.end(),
+                  [node, &path](const DetailJob &job) {
+                    return job.light.node == node && job.light.endpoint == path.mEndpointId;
+                  })) {
+            detailJobs.push_back({*light, peer.bridge, 2, true});
+          }
           return;
         }
         PanelLight newLight{node, path.mEndpointId, on, false, {}};
@@ -223,7 +243,13 @@ void lightingLoop() {
   if (detailJobs.empty()) return;
   auto &job = detailJobs.front();
   readDetails(job.light, job.bridge, job.step);
-  if (++job.step == (job.bridge ? 7U : 8U)) detailJobs.erase(detailJobs.begin());
+  if (job.step == COLOR_MODE_STEP) {
+    detailJobs.erase(detailJobs.begin());
+  } else if (job.whiteStateOnly || (job.bridge && job.step == 6)) {
+    job.step = COLOR_MODE_STEP;
+  } else {
+    ++job.step;
+  }
 }
 
 void lightingRefresh() {
@@ -300,16 +326,40 @@ void lightingAll(bool on) {
 }
 
 namespace {
+unsigned warmestWhite(const PanelLight &light) {
+  return light.warmest ? light.warmest : 454;
+}
+
+unsigned coolestWhite(const PanelLight &light) {
+  // Start at 4000 K where supported.
+  return std::min(warmestWhite(light), std::max<unsigned>(250, light.coolest));
+}
+}
+
+int lightingWhiteWarmth(const PanelLight &light) {
+  if (!light.tunable || !light.temperature ||
+      (light.colorMode >= 0 && light.colorMode != WHITE_COLOR_MODE)) return -1;
+  const unsigned high = warmestWhite(light);
+  const unsigned low = coolestWhite(light);
+  if (high <= low) return -1;
+  const unsigned current = std::min(high, std::max<unsigned>(low, light.temperature));
+  return ((current - low) * 100 + (high - low) / 2) / (high - low);
+}
+
+namespace {
 void setTemperature(const PanelLight &light, unsigned warmth) {
   if (!light.tunable) return;
-  // Use 4000 K as white where supported, and the lamp's warmest valid white.
-  const unsigned high = light.warmest ? light.warmest : 454;
-  const unsigned low = std::min(high, std::max<unsigned>(250, light.coolest));
+  const unsigned high = warmestWhite(light);
+  const unsigned low = coolestWhite(light);
   const unsigned target = low + (high - low) * std::min(warmth, 100U) / 100;
   char payload[96];
   snprintf(payload, sizeof(payload), "{\"0:U16\":%u,\"1:U16\":5,\"2:U8\":1,\"3:U8\":1}", target);
-  if (send_invoke_cluster_command(light.node, light.endpoint, 768, 10, payload) == ESP_OK)
-    if (auto *cached = find(light.node, light.endpoint)) cached->temperature = target;
+  if (send_invoke_cluster_command(light.node, light.endpoint, 768, 10, payload) == ESP_OK) {
+    if (auto *cached = find(light.node, light.endpoint)) {
+      cached->temperature = target;
+      cached->colorMode = WHITE_COLOR_MODE;
+    }
+  }
 }
 }
 
