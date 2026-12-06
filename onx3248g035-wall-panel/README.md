@@ -2,6 +2,11 @@
 
 Portrait dashboard for the ONX3248G035 and JC3248W535. The home screen reads
 temperatures and history from InfluxDB and conditions from Open-Meteo.
+Use **Woonkamer** and **Kantoor** on Home to turn a room’s lights on or off.
+Automatic room assignment uses lamp names starting with Woonkamer, Living room,
+Kantoor, or Office. Use **Kamer** in a lamp’s details to override its assignment
+on the panel. Tap **Binnen** to open temperature history.
+
 Tap **Buiten** or swipe to **Weer** before Settings for Elburg’s current
 conditions, six hourly forecasts, and five upcoming days. The
 Matter builds for both panels include IKEA lighting control. The heat-pump and power

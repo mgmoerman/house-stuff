@@ -57,9 +57,15 @@ lv_obj_t *forecastRangeLabel = nullptr;
 lv_obj_t *usageValueLabel = nullptr;
 lv_obj_t *heatPumpValueLabel = nullptr;
 lv_obj_t *weatherIconImage = nullptr;
-lv_obj_t *generalChart = nullptr;
-lv_chart_series_t *insideSeries = nullptr;
-lv_chart_series_t *outsideSeries = nullptr;
+#ifdef PANEL_MATTER_LIGHTING
+struct RoomButton {
+  lv_obj_t *button;
+  lv_obj_t *state;
+  LightRoom room;
+  RoomPower power;
+};
+RoomButton roomButtons[2]{};
+#endif
 lv_obj_t *temperaturePeriodCharts[TEMPERATURE_PERIOD_COUNT] = {};
 lv_chart_series_t *temperatureInsideSeries[TEMPERATURE_PERIOD_COUNT] = {};
 lv_chart_series_t *temperatureOutsideSeries[TEMPERATURE_PERIOD_COUNT] = {};
@@ -740,6 +746,55 @@ void openEnergyHistory(lv_event_t *) {
   lv_scr_load_anim(energyHistoryScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 90, 0, false);
 }
 
+#ifdef PANEL_MATTER_LIGHTING
+void updateHomeRoomButtons() {
+  for (auto &entry : roomButtons) {
+    const RoomPower power = lightingRoomPower(entry.room);
+    if (power == entry.power) continue;
+    entry.power = power;
+
+    const char *state = "Geen lampen";
+    lv_color_t color = BROWN;
+    if (power == RoomPower::On) {
+      state = "Aan";
+      color = TERRACOTTA;
+    } else if (power == RoomPower::Off) {
+      state = "Uit";
+      color = OLIVE;
+    } else if (power == RoomPower::Mixed) {
+      state = "Deels aan";
+      color = TERRACOTTA;
+    }
+    lv_label_set_text(entry.state, state);
+    lv_obj_set_style_bg_color(entry.button, color, 0);
+    if (power == RoomPower::Empty) lv_obj_clear_flag(entry.button, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_add_flag(entry.button, LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+#endif
+
+void buildHomeRoomButtons(lv_obj_t *screen) {
+  shape(screen, 0, 215, 320, 154, ESPRESSO, 0);
+  const char *titles[] = {"Woonkamer", "Kantoor"};
+  for (int i = 0; i < 2; ++i) {
+    auto *button = card(screen, BROWN, 8, 220 + i * 74, 304, 68);
+    auto *icon = label(button, LV_SYMBOL_POWER, &lv_font_montserrat_18, AMBER);
+    lv_obj_set_pos(icon, 14, 23);
+    lv_obj_set_pos(label(button, titles[i], &lv_font_montserrat_18, CREAM), 44, 22);
+    auto *state = label(button, "Geen lampen", &lv_font_montserrat_14, SAND);
+    lv_obj_align(state, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE);
+#ifdef PANEL_MATTER_LIGHTING
+    auto &entry = roomButtons[i];
+    entry = {button, state, i == 0 ? LightRoom::LivingRoom : LightRoom::Office, RoomPower::Empty};
+    lv_obj_add_event_cb(button, [](lv_event_t *event) {
+      const auto *selected = static_cast<RoomButton *>(lv_event_get_user_data(event));
+      lightingToggleRoom(selected->room);
+    }, LV_EVENT_CLICKED, &entry);
+#endif
+  }
+}
+
 lv_obj_t *buildGeneral() {
   lv_obj_t *screen = lv_obj_create(nullptr);
   screenBase(screen);
@@ -797,28 +852,7 @@ lv_obj_t *buildGeneral() {
   forecastRangeLabel = label(screen, "", &lv_font_montserrat_14, CREAM);
   lv_obj_set_pos(forecastRangeLabel, 156, 189);
 
-  lv_obj_t *chartTitle = label(screen, "8 uur", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(chartTitle, 23, 226);
-  lv_obj_t *mainScale = label(screen, "24 °C\n20 °C\n16 °C\n12 °C\n8 °C\n4 °C\n0 °C",
-                              &lv_font_montserrat_14, CREAM);
-  lv_obj_set_style_text_line_space(mainScale, -3, 0);
-  lv_obj_set_style_text_align(mainScale, LV_TEXT_ALIGN_RIGHT, 0);
-  lv_obj_set_pos(mainScale, 6, 254);
-  generalChart = makeChart(screen, 50, 257, 248, 86, 0, 24);
-  lv_obj_set_style_line_opa(generalChart, LV_OPA_40, LV_PART_MAIN);
-  lv_obj_set_style_line_width(generalChart, 1, LV_PART_MAIN);
-  lv_obj_set_style_size(generalChart, 0, LV_PART_INDICATOR);
-  insideSeries = lv_chart_add_series(generalChart, TERRACOTTA, LV_CHART_AXIS_PRIMARY_Y);
-  outsideSeries = lv_chart_add_series(generalChart, GREEN, LV_CHART_AXIS_PRIMARY_Y);
-  for (int i = 0; i < 12; ++i) {
-    lv_chart_set_next_value(generalChart, insideSeries, LV_CHART_POINT_NONE);
-    lv_chart_set_next_value(generalChart, outsideSeries, LV_CHART_POINT_NONE);
-  }
-  lv_obj_add_flag(generalChart, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(generalChart, openTemperatureHistory, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *xAxis = label(screen, "-8u        -6u        -4u        -2u       nu",
-                          &lv_font_montserrat_14, CREAM);
-  lv_obj_set_pos(xAxis, 47, 344);
+  buildHomeRoomButtons(screen);
 
   usageValueLabel = label(screen, "-- kW", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(usageValueLabel, 64, 410);
@@ -928,7 +962,7 @@ void openLightDetail(lv_event_t *event) {
   lv_obj_set_pos(heading, 60, 10);
   lv_obj_set_width(heading, 244);
   lv_label_set_long_mode(heading, LV_LABEL_LONG_WRAP);
-  auto *controls = card(lightDetailScreen, BROWN, 8, 72, 304, 204);
+  auto *controls = card(lightDetailScreen, BROWN, 8, 72, 304, 278);
   auto *brightness = label(controls, "Helderheid", &lv_font_montserrat_18, CREAM);
   lv_obj_set_pos(brightness, 16, 16);
   if (detailLight.dimmable) {
@@ -951,6 +985,27 @@ void openLightDetail(lv_event_t *event) {
     lv_obj_align(label(controls, "Warm", &lv_font_montserrat_14, SAND),
                  LV_ALIGN_TOP_RIGHT, -16, 164);
   }
+  auto *roomTitle = label(controls, "Kamer", &lv_font_montserrat_18, CREAM);
+  lv_obj_set_pos(roomTitle, 16, 192);
+  auto *roomChoice = lv_dropdown_create(controls);
+  lv_obj_set_pos(roomChoice, 16, 220);
+  lv_obj_set_size(roomChoice, 272, 42);
+  lv_obj_set_style_bg_color(roomChoice, SAND, 0);
+  lv_obj_set_style_text_color(roomChoice, DARK_TEXT, 0);
+  lv_dropdown_set_options(roomChoice, "Automatisch\nWoonkamer\nKantoor\nGeen kamer");
+  lv_dropdown_set_selected(roomChoice, static_cast<uint16_t>(detailLight.room));
+  lv_obj_add_event_cb(roomChoice, [](lv_event_t *event) {
+    auto *dropdown = lv_event_get_target(event);
+    auto *title = static_cast<lv_obj_t *>(lv_event_get_user_data(event));
+    const auto selected = static_cast<LightRoom>(lv_dropdown_get_selected(dropdown));
+    if (lightingSetRoom(detailLight, selected)) {
+      detailLight.room = selected;
+      lv_label_set_text(title, "Kamer");
+    } else {
+      lv_dropdown_set_selected(dropdown, static_cast<uint16_t>(detailLight.room));
+      lv_label_set_text(title, "Kamer opslaan mislukt");
+    }
+  }, LV_EVENT_VALUE_CHANGED, roomTitle);
   lv_scr_load(lightDetailScreen);
 }
 
@@ -1030,7 +1085,7 @@ void updateLightTiles() {
   for (size_t i = 0; !changed && i < count; ++i) {
     const auto &a = snapshot[i];
     const auto &b = displayedLights[i];
-    changed = a.node != b.node || a.endpoint != b.endpoint || a.on != b.on ||
+    changed = a.node != b.node || a.endpoint != b.endpoint || a.on != b.on || a.room != b.room ||
               strcmp(a.name, b.name) != 0;
   }
   if (!changed) return;
@@ -1956,6 +2011,7 @@ void uiLoop() {
   lastUiUpdate = millis();
 #ifdef PANEL_MATTER_LIGHTING
   if (lv_scr_act() == screens[LIGHTING]) updateLightTiles();
+  if (lv_scr_act() == screens[GENERAL]) updateHomeRoomButtons();
   if (pairStatusLabel) lv_label_set_text(pairStatusLabel, lightingPairStatus());
 #endif
   updateClock();
@@ -2054,7 +2110,6 @@ void uiSetDashboardData(const DashboardSnapshot &snapshot) {
     if (forecastLabel) lv_label_set_text(forecastLabel, "Weer niet beschikbaar");
     if (forecastRangeLabel) lv_label_set_text(forecastRangeLabel, "");
   }
-  fillTemperatureChart(generalChart, insideSeries, outsideSeries, snapshot, 0);
   for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
     fillTemperatureChart(temperaturePeriodCharts[period],
                          temperatureInsideSeries[period],
