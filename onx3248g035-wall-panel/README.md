@@ -114,13 +114,13 @@ Use a Python environment with `pyserial` installed.
 
 ```bash
 ./scripts/build-matter-panels.sh
-python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data
+python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data --solar-data
 ```
 
 The suite walks the primary pages in both directions through the navigation
 handler, then uses touch injection to check Home shortcuts, history ranges,
 settings sections and back buttons. With `--live-data`, it also requires
-InfluxDB coverage for each temperature, energy and heat-pump range. Provisioned panels
+InfluxDB coverage for each temperature, energy and heat-pump range. Use `--solar-data` to also require readings in all four solar ranges. Provisioned panels
 need Wi-Fi and live sources for that check. Run without the flag to check
 navigation on a bench unit with no data.
 

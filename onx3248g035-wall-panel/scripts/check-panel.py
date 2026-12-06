@@ -7,7 +7,7 @@ import time
 import serial
 
 
-def run_panel_checks(port, require_live_data):
+def run_panel_checks(port, require_live_data, require_solar_data):
     def send(command):
         port.write(f"panel {command}\n".encode("ascii"))
 
@@ -45,7 +45,7 @@ def run_panel_checks(port, require_live_data):
         # First tap wakes the panel if it was asleep. It is also harmless on Home.
         expect("home", "page 0")
         tap(163, 46, "home")
-        if require_live_data:
+        if require_live_data or require_solar_data:
             deadline = time.monotonic() + 120
             while not read_state()[-1]:
                 if time.monotonic() >= deadline:
@@ -65,10 +65,10 @@ def run_panel_checks(port, require_live_data):
             expect(route, "swipe right")
         expect("home", "swipe right")
 
-        def check_history_tabs(route, coverage_mask, pump=None):
+        def check_history_tabs(route, coverage_mask, pump=None, require_data=require_live_data):
             for period, x in enumerate((42, 119, 196, 273)):
                 state = tap(x, 80, route, pump=pump, period=period)
-                if require_live_data and coverage_mask is not None and not (state[coverage_mask] & (1 << period)):
+                if require_data and not (state[coverage_mask] & (1 << period)):
                     raise RuntimeError(f"Missing data in {route}, pump {pump}, range {period}")
 
         tap(80, 95, "temperature-history")
@@ -81,7 +81,7 @@ def run_panel_checks(port, require_live_data):
         tap(25, 27, "home")
 
         tap(242, 410, "solar-history")
-        check_history_tabs("solar-history", coverage_mask=None)
+        check_history_tabs("solar-history", coverage_mask=6, require_data=require_solar_data)
         tap(25, 27, "home")
 
         for pump, y in enumerate((251, 325)):
@@ -112,9 +112,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", help="Panel USB serial port")
     parser.add_argument("--live-data", action="store_true", help="Require populated power and pump history ranges")
+    parser.add_argument("--solar-data", action="store_true", help="Require populated solar history ranges")
     args = parser.parse_args()
     with serial.Serial(args.port, 115200, timeout=0.3, write_timeout=2) as port:
-        run_panel_checks(port, args.live_data)
+        run_panel_checks(port, args.live_data, args.solar_data)
 
 
 if __name__ == "__main__":

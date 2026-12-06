@@ -2201,10 +2201,17 @@ void uiPrintStateForTest(Print &output) {
   unsigned temperatureRanges = 0;
   unsigned energyRanges = 0;
   unsigned pumpRanges = 0;
+  unsigned solarRanges = 0;
   if (haveDashboardSnapshot) {
     for (int period = 0; period < HISTORY_PERIODS; ++period) {
       if (lastDashboardSnapshot.energyPeriodValid[period]) energyRanges |= 1U << period;
       if (lastDashboardSnapshot.periodValid[period]) temperatureRanges |= 1U << period;
+      for (float sample : lastDashboardSnapshot.solarHistory[period]) {
+        if (isfinite(sample)) {
+          solarRanges |= 1U << period;
+          break;
+        }
+      }
       const auto &history = lastDashboardSnapshot.pumpHistory[historyPump][period];
       for (int slot = 0; slot < HISTORY_POINTS; ++slot) {
         if (isfinite(history.supply[slot]) || isfinite(history.returnTemperature[slot]))
@@ -2212,7 +2219,7 @@ void uiPrintStateForTest(Print &output) {
       }
     }
   }
-  output.printf("PANEL STATE %s %d %d %u %u %u %d\n", name, historyPump, historyPeriod,
-                energyRanges, pumpRanges, temperatureRanges, haveDashboardSnapshot);
+  output.printf("PANEL STATE %s %d %d %u %u %u %u %d\n", name, historyPump, historyPeriod,
+                energyRanges, pumpRanges, temperatureRanges, solarRanges, haveDashboardSnapshot);
 }
 #endif
