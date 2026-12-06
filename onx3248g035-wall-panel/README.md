@@ -19,9 +19,11 @@ feed **Overige ruimtes**. The Home count treats a pump above 300 W as active.
 Readings older than five minutes are unavailable. If the configured home power
 source is unavailable, the Home card shows the sum of available heat-pump
 power readings and marks it `WP`. Tap either heat pump for supply and return
-history over 3 hours, 24 hours, 7 days or 30 days.
+history. The indoor temperature, Verbruik and heat-pump history screens share
+the same tabs for 3 hours, 24 hours, 7 days and 30 days. The indoor temperature
+screen compares the living-room and outdoor readings.
 The Verbruik history also falls back to heat-pump meter readings when the
-configured energy series is unavailable. The 8-hour and 24-hour plots use kW.
+configured energy series is unavailable. The 3-hour and 24-hour plots use kW.
 Longer ranges show estimated kWh from observed minute-average power readings.
 The `WP ca.` label identifies the estimate, and gaps mark time without readings.
 
@@ -112,7 +114,7 @@ python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data
 The suite walks the primary pages in both directions through the navigation
 handler, then uses touch injection to check Home shortcuts, history ranges,
 settings sections and back buttons. With `--live-data`, it also requires
-InfluxDB coverage for each energy and heat-pump range. Provisioned panels
+InfluxDB coverage for each temperature, energy and heat-pump range. Provisioned panels
 need Wi-Fi and live sources for that check. Run without the flag to check
 navigation on a bench unit with no data.
 

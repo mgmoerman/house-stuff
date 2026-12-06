@@ -65,22 +65,25 @@ def run_panel_checks(port, require_live_data):
             expect(route, "swipe right")
         expect("home", "swipe right")
 
+        def check_history_tabs(route, coverage_mask, pump=None):
+            for period, x in enumerate((42, 119, 196, 273)):
+                state = tap(x, 80, route, pump=pump, period=period)
+                if require_live_data and not (state[coverage_mask] & (1 << period)):
+                    raise RuntimeError(f"Missing data in {route}, pump {pump}, range {period}")
+
         tap(80, 95, "temperature-history")
+        check_history_tabs("temperature-history", coverage_mask=5)
         tap(25, 27, "home")
         tap(220, 95, "weather")
         expect("home", "page 0")
-        energy = tap(80, 410, "energy-history")
-        if require_live_data and energy[3] != 0b11111:
-            raise RuntimeError(f"Missing energy history ranges. Coverage mask: {energy[3]:05b}")
+        tap(80, 410, "energy-history")
+        check_history_tabs("energy-history", coverage_mask=3)
         tap(25, 27, "home")
 
         tap(242, 410, "heat-pumps")
         for pump, y in enumerate((140, 340)):
             tap(145, y, "pump-history", pump=pump)
-            for period, x in enumerate((42, 119, 196, 273)):
-                state = tap(x, 80, "pump-history", pump=pump, period=period)
-                if require_live_data and not (state[4] & (1 << period)):
-                    raise RuntimeError(f"Missing heat-pump {pump} history range {period}")
+            check_history_tabs("pump-history", coverage_mask=4, pump=pump)
             tap(25, 27, "heat-pumps")
 
         expect("settings", "page 3")

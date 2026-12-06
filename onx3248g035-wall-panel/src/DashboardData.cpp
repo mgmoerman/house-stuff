@@ -110,50 +110,6 @@ int parseValues(const String &csv, float *values, int maximum) {
   return count;
 }
 
-bool readSeries(const ChartSource &source, const char *sensor, const char *range,
-                const char *window, float *values, int maximum) {
-  for (int i = 0; i < maximum; ++i) values[i] = NAN;
-  const String bucket = source.bucket.isEmpty() ? settings().influxBucket : source.bucket;
-  String flux = "from(bucket: " + quoteFlux(bucket) + ")\n";
-  flux += "  |> range(start: -" + String(range) + ")\n";
-  flux += "  |> filter(fn: (r) => r._measurement == " + quoteFlux(source.measurement) + ")\n";
-  flux += "  |> filter(fn: (r) => r._field == " + quoteFlux(source.field) + ")\n";
-  if (*sensor != '\0') {
-    flux += "  |> filter(fn: (r) => r.sensor == " + quoteFlux(sensor) + ")\n";
-  }
-  if (window) {
-    flux += "  |> aggregateWindow(every: " + String(window) +
-            ", fn: mean, createEmpty: false)\n";
-  } else {
-    flux += "  |> last()\n";
-  }
-  String csv;
-  if (!influxQuery(flux, csv)) return false;
-  const int count = parseValues(csv, values, maximum);
-  if (window && count > 0 && count < maximum) {
-    const int offset = maximum - count;
-    for (int i = count - 1; i >= 0; --i) values[i + offset] = values[i];
-    for (int i = 0; i < offset; ++i) values[i] = NAN;
-  }
-  return window ? count > 0 : count == 1;
-}
-
-bool readTemperatureSeries(const char *sensor, const char *range, const char *window,
-                           float *values, int maximum) {
-  const ChartSource &source = settings().charts[CHART_HOME_TEMPERATURE];
-  return readSeries(source, sensor, range, window, values, maximum);
-}
-
-bool readEnergySeries(const char *range, const char *window, float *values,
-                      int maximum) {
-  const ChartSource &source = settings().charts[CHART_ENERGY_HISTORY];
-  if (source.measurement.isEmpty() || source.field.isEmpty()) {
-    for (int i = 0; i < maximum; ++i) values[i] = NAN;
-    return false;
-  }
-  return readSeries(source, source.location.c_str(), range, window, values, maximum);
-}
-
 bool readForecast(DashboardSnapshot &snapshot) {
   WiFiClientSecure client;
   HTTPClient http;
@@ -213,7 +169,7 @@ bool readForecast(DashboardSnapshot &snapshot) {
 }
 
 template <typename ReadValue>
-void readPumpRows(const String &flux, ReadValue readValue) {
+void readHistoryRows(const String &flux, ReadValue readValue) {
   String csv;
   if (!influxQuery(flux, csv)) return;
 
@@ -252,6 +208,58 @@ void readPumpRows(const String &flux, ReadValue readValue) {
   }
 }
 
+String historySlots(const char *window) {
+  return "  |> map(fn: (r) => ({r with slot: int(v: (uint(v: r._time) - uint(v: r._start)) / "
+      "uint(v: duration(v: \"" + String(window) + "\")))}))\n";
+}
+
+bool readSeries(const ChartSource &source, const char *sensor, const char *range,
+                const char *window, float *values, int maximum) {
+  for (int i = 0; i < maximum; ++i) values[i] = NAN;
+  const String bucket = source.bucket.isEmpty() ? settings().influxBucket : source.bucket;
+  String flux = "from(bucket: " + quoteFlux(bucket) + ")\n";
+  flux += "  |> range(start: -" + String(range) + ")\n";
+  flux += "  |> filter(fn: (r) => r._measurement == " + quoteFlux(source.measurement) + ")\n";
+  flux += "  |> filter(fn: (r) => r._field == " + quoteFlux(source.field) + ")\n";
+  if (*sensor != '\0') {
+    flux += "  |> filter(fn: (r) => r.sensor == " + quoteFlux(sensor) + ")\n";
+  }
+  if (window) {
+    flux += historySlots(window);
+    flux += "  |> group(columns: [\"slot\"])\n"
+        "  |> mean()\n"
+        "  |> map(fn: (r) => ({r with sensor: \"history\"}))\n"
+        "  |> keep(columns: [\"sensor\", \"slot\", \"_value\"])\n"
+        "  |> group()";
+    bool valid = false;
+    readHistoryRows(flux, [&](const String &, int slot, float value) {
+      if (slot < 0 || slot >= maximum) return;
+      values[slot] = value;
+      valid = true;
+    });
+    return valid;
+  }
+  flux += "  |> last()\n";
+  String csv;
+  return influxQuery(flux, csv) && parseValues(csv, values, maximum) == 1;
+}
+
+bool readTemperatureSeries(const char *sensor, const char *range, const char *window,
+                           float *values, int maximum) {
+  const ChartSource &source = settings().charts[CHART_HOME_TEMPERATURE];
+  return readSeries(source, sensor, range, window, values, maximum);
+}
+
+bool readEnergySeries(const char *range, const char *window, float *values,
+                      int maximum) {
+  const ChartSource &source = settings().charts[CHART_ENERGY_HISTORY];
+  if (source.measurement.isEmpty() || source.field.isEmpty()) {
+    for (int i = 0; i < maximum; ++i) values[i] = NAN;
+    return false;
+  }
+  return readSeries(source, source.location.c_str(), range, window, values, maximum);
+}
+
 void readHeatPumps(DashboardSnapshot &snapshot) {
   const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
       "  |> range(start: -5m)\n"
@@ -263,7 +271,7 @@ void readHeatPumps(DashboardSnapshot &snapshot) {
       "  |> last()\n"
       "  |> keep(columns: [\"sensor\", \"_value\"])\n"
       "  |> group()";
-  readPumpRows(flux, [&](const String &sensor, int, float value) {
+  readHistoryRows(flux, [&](const String &sensor, int, float value) {
     if (sensor == "heatpump-6kw") snapshot.heatPumps[0].watts = value;
     else if (sensor == "heatpump-9kw") snapshot.heatPumps[1].watts = value;
     else if (sensor == "6kw-ta") snapshot.heatPumps[0].supply = value;
@@ -276,25 +284,22 @@ void readHeatPumps(DashboardSnapshot &snapshot) {
 }
 
 void readPumpHistory(DashboardSnapshot &snapshot) {
-  constexpr const char *ranges[] = {"3h", "24h", "7d", "30d"};
-  constexpr const char *windows[] = {"450s", "1h", "7h", "30h"};
-  for (int period = 0; period < PUMP_HISTORY_PERIODS; ++period) {
+  for (int period = 0; period < HISTORY_PERIODS; ++period) {
     for (auto &pump : snapshot.pumpHistory) {
       for (float &value : pump[period].supply) value = NAN;
       for (float &value : pump[period].returnTemperature) value = NAN;
     }
     const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
-        "  |> range(start: -" + String(ranges[period]) + ")\n"
+        "  |> range(start: -" + String(HISTORY_RANGES[period]) + ")\n"
         "  |> filter(fn: (r) => r._measurement == \"temperature\" and "
         "r._field == \"value\" and r.sensor =~ /^(6kw|9kw)-(ta|tr)$/)\n"
-        "  |> map(fn: (r) => ({r with slot: int(v: (uint(v: r._time) - uint(v: r._start)) / "
-        "uint(v: duration(v: \"" + String(windows[period]) + "\")))}))\n"
+        + historySlots(HISTORY_WINDOWS[period]) +
         "  |> group(columns: [\"sensor\", \"slot\"])\n"
         "  |> mean()\n"
         "  |> keep(columns: [\"sensor\", \"slot\", \"_value\"])\n"
         "  |> group()";
-    readPumpRows(flux, [&](const String &sensor, int slot, float value) {
-      if (slot < 0 || slot >= PUMP_HISTORY_POINTS) return;
+    readHistoryRows(flux, [&](const String &sensor, int slot, float value) {
+      if (slot < 0 || slot >= HISTORY_POINTS) return;
       if (sensor == "6kw-ta") snapshot.pumpHistory[0][period].supply[slot] = value;
       else if (sensor == "6kw-tr") snapshot.pumpHistory[0][period].returnTemperature[slot] = value;
       else if (sensor == "9kw-ta") snapshot.pumpHistory[1][period].supply[slot] = value;
@@ -304,7 +309,7 @@ void readPumpHistory(DashboardSnapshot &snapshot) {
 }
 
 bool readPumpEnergyHistory(const char *range, const char *window, bool cumulative, float *values) {
-  for (int i = 0; i < TEMPERATURE_POINTS; ++i) values[i] = NAN;
+  for (int i = 0; i < HISTORY_POINTS; ++i) values[i] = NAN;
 
   String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
       "  |> range(start: -" + String(range) + ")\n"
@@ -315,15 +320,14 @@ bool readPumpEnergyHistory(const char *range, const char *window, bool cumulativ
     flux += "  |> aggregateWindow(every: 1m, fn: mean, createEmpty: false, timeSrc: \"_start\")\n"
         "  |> filter(fn: (r) => r._time >= r._start)\n";
   }
-  flux += "  |> map(fn: (r) => ({r with slot: int(v: (uint(v: r._time) - uint(v: r._start)) / "
-      "uint(v: duration(v: \"" + String(window) + "\")))}))\n"
+  flux += historySlots(window) +
       "  |> group(columns: [\"sensor\", \"slot\"])\n";
   flux += cumulative ? "  |> sum()\n" : "  |> mean()\n";
   flux += "  |> keep(columns: [\"sensor\", \"slot\", \"_value\"])\n"
       "  |> group()";
   bool valid = false;
-  readPumpRows(flux, [&](const String &, int slot, float value) {
-    if (slot < 0 || slot >= TEMPERATURE_POINTS || value < 0) return;
+  readHistoryRows(flux, [&](const String &, int slot, float value) {
+    if (slot < 0 || slot >= HISTORY_POINTS || value < 0) return;
     if (!isfinite(values[slot])) values[slot] = 0;
     values[slot] += value / (cumulative ? 60000.0F : 1000.0F);
     valid = true;
@@ -341,24 +345,21 @@ void fetchDashboard() {
   snapshot.powerValid = readEnergySeries("2h", nullptr, value, 1);
   if (snapshot.powerValid) snapshot.powerNow = value[0];
   snapshot.forecastValid = readForecast(snapshot);
-  const char *ranges[TEMPERATURE_PERIOD_COUNT] = {"8h", "24h", "7d", "30d", "365d"};
-  const char *windows[TEMPERATURE_PERIOD_COUNT] = {"40m", "2h", "14h", "60h", "30d"};
-  const char *pumpEnergyWindows[TEMPERATURE_PERIOD_COUNT] = {"40m", "2h", "14h", "60h", "30d10h"};
-  const float windowHours[TEMPERATURE_PERIOD_COUNT] = {0.0F, 0.0F, 14.0F, 60.0F, 720.0F};
-  for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
-    const bool insideHistory = readTemperatureSeries("woonkamer", ranges[period], windows[period],
-        snapshot.insideHistory[period], TEMPERATURE_POINTS);
-    const bool outsideHistory = readTemperatureSeries("elburg_outside", ranges[period], windows[period],
-        snapshot.outsideHistory[period], TEMPERATURE_POINTS);
-    snapshot.periodValid[period] = insideHistory && outsideHistory;
+  constexpr float windowHours[HISTORY_PERIODS] = {0, 0, 7, 30};
+  for (int period = 0; period < HISTORY_PERIODS; ++period) {
+    const bool insideHistory = readTemperatureSeries("woonkamer", HISTORY_RANGES[period], HISTORY_WINDOWS[period],
+        snapshot.insideHistory[period], HISTORY_POINTS);
+    const bool outsideHistory = readTemperatureSeries("elburg_outside", HISTORY_RANGES[period], HISTORY_WINDOWS[period],
+        snapshot.outsideHistory[period], HISTORY_POINTS);
+    snapshot.periodValid[period] = insideHistory || outsideHistory;
     snapshot.energyPeriodValid[period] = readEnergySeries(
-        ranges[period], windows[period], snapshot.energyHistory[period], TEMPERATURE_POINTS);
+        HISTORY_RANGES[period], HISTORY_WINDOWS[period], snapshot.energyHistory[period], HISTORY_POINTS);
     if (snapshot.energyPeriodValid[period] && period >= 2) {
       for (float &point : snapshot.energyHistory[period])
         if (!isnan(point)) point *= windowHours[period];
     }
     if (!snapshot.energyPeriodValid[period]) {
-      const bool valid = readPumpEnergyHistory(ranges[period], pumpEnergyWindows[period],
+      const bool valid = readPumpEnergyHistory(HISTORY_RANGES[period], HISTORY_WINDOWS[period],
                                                period >= 2, snapshot.energyHistory[period]);
       snapshot.pumpEnergyHistory[period] = valid;
       snapshot.energyPeriodValid[period] = valid;
