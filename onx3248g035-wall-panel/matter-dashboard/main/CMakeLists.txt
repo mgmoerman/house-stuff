@@ -11,7 +11,7 @@ endif()
 set(deps "${panel}/.pio/libdeps/${PANEL_BOARD}")
 set(sources)
 set(headers "${panel}/include" "${CMAKE_CURRENT_LIST_DIR}")
-file(GLOB dashboard_sources "${panel}/src/*.cpp")
+file(GLOB dashboard_sources "${panel}/src/*.cpp" "${panel}/src/*.c")
 list(APPEND sources ${dashboard_sources} Lighting.cpp DnsCoreLock.cpp)
 
 foreach(library IN LISTS libraries)

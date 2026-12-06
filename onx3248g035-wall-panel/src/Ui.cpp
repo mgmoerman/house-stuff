@@ -18,7 +18,28 @@
 #include "Lighting.h"
 #endif
 
+extern "C" {
+LV_FONT_DECLARE(panel_glyphs_14)
+LV_FONT_DECLARE(panel_glyphs_18)
+}
+
 namespace {
+
+const lv_font_t *panelFont(const lv_font_t *font) {
+  static const lv_font_t small = [] {
+    lv_font_t result = lv_font_montserrat_14;
+    result.fallback = &panel_glyphs_14;
+    return result;
+  }();
+  static const lv_font_t medium = [] {
+    lv_font_t result = lv_font_montserrat_18;
+    result.fallback = &panel_glyphs_18;
+    return result;
+  }();
+  if (font == &lv_font_montserrat_14) return &small;
+  if (font == &lv_font_montserrat_18) return &medium;
+  return font;
+}
 constexpr lv_color_t ESPRESSO = LV_COLOR_MAKE(0x2B, 0x13, 0x0C);
 constexpr lv_color_t BROWN = LV_COLOR_MAKE(0x3D, 0x23, 0x19);
 constexpr lv_color_t CREAM = LV_COLOR_MAKE(0xF5, 0xDF, 0xBF);
@@ -213,7 +234,7 @@ lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font,
                 lv_color_t color) {
   lv_obj_t *obj = lv_label_create(parent);
   lv_label_set_text(obj, text);
-  lv_obj_set_style_text_font(obj, font, 0);
+  lv_obj_set_style_text_font(obj, panelFont(font), 0);
   lv_obj_set_style_text_color(obj, color, 0);
   return obj;
 }
@@ -491,7 +512,7 @@ void setResponsiveText(lv_obj_t *object, const char *text, int maxWidth,
   lv_obj_set_width(object, maxWidth);
   lv_label_set_long_mode(object, LV_LABEL_LONG_CLIP);
   lv_obj_set_style_text_font(object,
-      strlen(text) >= compactAt ? compactFont : normalFont, 0);
+      panelFont(strlen(text) >= compactAt ? compactFont : normalFont), 0);
   lv_label_set_text(object, text);
 }
 
@@ -1444,7 +1465,7 @@ void updatePumpHistory() {
   if (isfinite(reading.delta)) snprintf(delta, sizeof(delta), "%.1f °C", reading.delta);
   const char *status = !isfinite(reading.watts) ? "Geen data" :
                        reading.active() ? "Actief" : "Stand-by";
-  lv_label_set_text_fmt(pumpHistoryStats, "%s   dT %s   %s", power, delta, status);
+  lv_label_set_text_fmt(pumpHistoryStats, "%s   ΔT %s   %s", power, delta, status);
 }
 
 void pumpHistoryPeriodEvent(lv_event_t *event) {
