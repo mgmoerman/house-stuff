@@ -2,7 +2,7 @@
 
 ## 2026-12-06
 
-- Lower the screen power button to align it with the Wi-Fi indicator.
+- Align the header controls, giving the Home power button more space beside Wi-Fi.
 
 - Replace the home chart with Woonkamer and Kantoor light controls. The lamp detail screen can save a room on this panel when a lamp name does not identify it.
 
