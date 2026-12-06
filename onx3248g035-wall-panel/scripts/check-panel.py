@@ -68,7 +68,7 @@ def run_panel_checks(port, require_live_data):
         def check_history_tabs(route, coverage_mask, pump=None):
             for period, x in enumerate((42, 119, 196, 273)):
                 state = tap(x, 80, route, pump=pump, period=period)
-                if require_live_data and not (state[coverage_mask] & (1 << period)):
+                if require_live_data and coverage_mask is not None and not (state[coverage_mask] & (1 << period)):
                     raise RuntimeError(f"Missing data in {route}, pump {pump}, range {period}")
 
         tap(80, 95, "temperature-history")
@@ -80,7 +80,15 @@ def run_panel_checks(port, require_live_data):
         check_history_tabs("energy-history", coverage_mask=3)
         tap(25, 27, "home")
 
-        tap(242, 410, "heat-pumps")
+        tap(242, 410, "solar-history")
+        check_history_tabs("solar-history", coverage_mask=None)
+        tap(25, 27, "home")
+
+        for pump, y in enumerate((251, 325)):
+            tap(242, y, "pump-history", pump=pump)
+            tap(25, 27, "home")
+        expect("lighting", "swipe left")
+        expect("heat-pumps", "swipe left")
         for pump, y in enumerate((140, 340)):
             tap(145, y, "pump-history", pump=pump)
             check_history_tabs("pump-history", coverage_mask=4, pump=pump)

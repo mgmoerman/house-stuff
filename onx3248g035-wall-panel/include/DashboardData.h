@@ -50,15 +50,14 @@ struct DashboardSnapshot {
   bool outsideValid = false;
   bool periodValid[HISTORY_PERIODS] = {};
   bool energyPeriodValid[HISTORY_PERIODS] = {};
-  bool pumpEnergyHistory[HISTORY_PERIODS] = {};
-  bool powerValid = false;
   bool forecastValid = false;
   float inside = NAN;
   float outside = NAN;
-  float powerNow = NAN;
+  float solarNow = NAN;
   float insideHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
   float outsideHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
   float energyHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
+  float solarHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
   char forecast[24] = "Geen data";
   float forecastMax = NAN;
   float forecastMin = NAN;

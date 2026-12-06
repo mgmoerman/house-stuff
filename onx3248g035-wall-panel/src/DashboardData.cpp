@@ -250,9 +250,8 @@ bool readTemperatureSeries(const char *sensor, const char *range, const char *wi
   return readSeries(source, sensor, range, window, values, maximum);
 }
 
-bool readEnergySeries(const char *range, const char *window, float *values,
-                      int maximum) {
-  const ChartSource &source = settings().charts[CHART_ENERGY_HISTORY];
+bool readSolarSeries(const char *range, const char *window, float *values, int maximum) {
+  const ChartSource &source = settings().charts[CHART_SOLAR];
   if (source.measurement.isEmpty() || source.field.isEmpty()) {
     for (int i = 0; i < maximum; ++i) values[i] = NAN;
     return false;
@@ -342,28 +341,18 @@ void fetchDashboard() {
   if (snapshot.insideValid) snapshot.inside = value[0];
   snapshot.outsideValid = readTemperatureSeries("elburg_outside", "2h", nullptr, value, 1);
   if (snapshot.outsideValid) snapshot.outside = value[0];
-  snapshot.powerValid = readEnergySeries("2h", nullptr, value, 1);
-  if (snapshot.powerValid) snapshot.powerNow = value[0];
+  readSolarSeries("15m", nullptr, &snapshot.solarNow, 1);
   snapshot.forecastValid = readForecast(snapshot);
-  constexpr float windowHours[HISTORY_PERIODS] = {0, 0, 7, 30};
   for (int period = 0; period < HISTORY_PERIODS; ++period) {
     const bool insideHistory = readTemperatureSeries("woonkamer", HISTORY_RANGES[period], HISTORY_WINDOWS[period],
         snapshot.insideHistory[period], HISTORY_POINTS);
     const bool outsideHistory = readTemperatureSeries("elburg_outside", HISTORY_RANGES[period], HISTORY_WINDOWS[period],
         snapshot.outsideHistory[period], HISTORY_POINTS);
     snapshot.periodValid[period] = insideHistory || outsideHistory;
-    snapshot.energyPeriodValid[period] = readEnergySeries(
-        HISTORY_RANGES[period], HISTORY_WINDOWS[period], snapshot.energyHistory[period], HISTORY_POINTS);
-    if (snapshot.energyPeriodValid[period] && period >= 2) {
-      for (float &point : snapshot.energyHistory[period])
-        if (!isnan(point)) point *= windowHours[period];
-    }
-    if (!snapshot.energyPeriodValid[period]) {
-      const bool valid = readPumpEnergyHistory(HISTORY_RANGES[period], HISTORY_WINDOWS[period],
-                                               period >= 2, snapshot.energyHistory[period]);
-      snapshot.pumpEnergyHistory[period] = valid;
-      snapshot.energyPeriodValid[period] = valid;
-    }
+    snapshot.energyPeriodValid[period] = readPumpEnergyHistory(
+        HISTORY_RANGES[period], HISTORY_WINDOWS[period], period >= 2, snapshot.energyHistory[period]);
+    readSolarSeries(HISTORY_RANGES[period], HISTORY_WINDOWS[period],
+                    snapshot.solarHistory[period], HISTORY_POINTS);
   }
   readPumpHistory(snapshot);
   readHeatPumps(snapshot);

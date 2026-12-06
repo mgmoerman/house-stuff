@@ -8,7 +8,8 @@ enum ChartId : uint8_t {
   CHART_OTHER_HEATPUMP = 2,
   CHART_HEATPUMP_HISTORY = 3,
   CHART_ENERGY_HISTORY = 4,
-  CHART_COUNT = 5
+  CHART_SOLAR = 5,
+  CHART_COUNT = 6
 };
 
 struct ChartSource {
