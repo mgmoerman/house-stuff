@@ -52,18 +52,22 @@ def run_panel_checks(port, require_live_data, require_solar_data):
                     raise RuntimeError("The live dashboard refresh did not complete")
                 time.sleep(2)
 
-        expect("lighting", "swipe left")
+        tap(160, 462, "home")
+        # A tap on an arrow wakes the display without activating that arrow.
+        tap(167, 25, "home")
+        tap(292, 25, "home")
+        tap(292, 25, "lighting")
         if int(read_reply("lights", "PANEL LIGHTS ")):
             tap(60, 85, "light-detail")
             tap(25, 27, "lighting")
         else:
             print("SKIP lamp detail: no paired lamp is currently discoverable", flush=True)
         for route in ("heat-pumps", "weather", "settings"):
-            expect(route, "swipe left")
-        expect("settings", "swipe left")
+            tap(292, 25, route)
+        tap(292, 25, "settings")
         for route in ("weather", "heat-pumps", "lighting", "home"):
-            expect(route, "swipe right")
-        expect("home", "swipe right")
+            tap(247, 25, route)
+        tap(247, 25, "home")
 
         def check_history_tabs(route, coverage_mask, pump=None, require_data=require_live_data):
             for period, x in enumerate((42, 119, 196, 273)):
@@ -87,8 +91,8 @@ def run_panel_checks(port, require_live_data, require_solar_data):
         for pump, y in enumerate((251, 325)):
             tap(242, y, "pump-history", pump=pump)
             tap(25, 27, "home")
-        expect("lighting", "swipe left")
-        expect("heat-pumps", "swipe left")
+        tap(292, 25, "lighting")
+        tap(292, 25, "heat-pumps")
         for pump, y in enumerate((140, 340)):
             tap(145, y, "pump-history", pump=pump)
             check_history_tabs("pump-history", coverage_mask=4, pump=pump)

@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Move main-page navigation to arrows in the top bar and group the sleep and Wi-Fi controls beside them. Remove the bottom page indicators and swipe navigation.
+
 - Arrange the Home lighting and individual heat-pump controls in two columns. Show heat-pump usage and solar production on the bottom row.
 - Add a solar icon, configurable InfluxDB source, and four solar history tabs.
 

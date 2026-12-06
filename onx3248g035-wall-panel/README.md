@@ -7,7 +7,8 @@ Automatic room assignment uses lamp names starting with Woonkamer, Living room,
 Kantoor, or Office. Use **Kamer** in a lamp’s details to override its assignment
 on the panel. Tap **Binnen** to open temperature history.
 
-Tap **Buiten** or swipe to **Weer** before Settings for Elburg’s current
+Use the arrows at the top to move between the five main pages. Tap **Buiten**
+or navigate to **Weer** for Elburg’s current
 conditions, six hourly forecasts, and five upcoming days. The
 Matter builds for both panels include IKEA lighting control. The heat-pump and power
 pages can show empty states when their sources are unavailable.
@@ -15,7 +16,7 @@ pages can show empty states when their sources are unavailable.
 The heat-pump overview reads the latest supply (`-ta`), return (`-tr`),
 and delta (`-dt`) temperatures plus individual power in the configured
 InfluxDB bucket. The `6kw` sensors feed **Woonkamer** and the `9kw` sensors
-feed **Overige ruimtes**. The Home count treats a pump above 300 W as active.
+feed **Overige ruimtes**. The dashboard treats a pump above 300 W as active.
 Readings older than five minutes are unavailable. Tap either heat pump for
 supply and return history. The indoor temperature, Verbruik and heat-pump history screens share
 the same tabs for 3 hours, 24 hours, 7 days and 30 days. The indoor temperature
@@ -36,7 +37,7 @@ InfluxDB bucket. The Home card displays the latest reading from the last
 
 ## Configure locally
 
-Use the last swipe page, **Instellingen**, to set Wi-Fi in **Algemeen**,
+Use the last page, **Instellingen**, to set Wi-Fi in **Algemeen**,
 InfluxDB in **Bronnen**, and 1-Wire or Matter pairing in **Extern**. Set a
 unique remote-management password in **Algemeen** to enable the local HTTP
 interface. Log in at `http://<device-ip>/` as `admin`. The address is shown
@@ -117,14 +118,14 @@ Use a Python environment with `pyserial` installed.
 python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data --solar-data
 ```
 
-The suite walks the primary pages in both directions through the navigation
-handler, then uses touch injection to check Home shortcuts, history ranges,
+The suite taps the top arrows in both directions, checks the first and last
+page boundaries and the wake touch, then checks Home shortcuts, history ranges,
 settings sections and back buttons. With `--live-data`, it also requires
 InfluxDB coverage for each temperature, energy and heat-pump range. Use `--solar-data` to also require readings in all four solar ranges. Provisioned panels
 need Wi-Fi and live sources for that check. Run without the flag to check
 navigation on a bench unit with no data.
 
-For each board, also check the physical swipe gesture, vertical scrolling,
+For each board, also check physical taps on the navigation arrows, vertical scrolling,
 backlight sleep and wake, and visual alignment. Verify the Wi-Fi scanner and
 remote management login, weather and temperature readings, and the settings
 keyboard and save/reboot flow. Use a test lamp to check discovery, its detail
