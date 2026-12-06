@@ -18,7 +18,28 @@
 #include "Lighting.h"
 #endif
 
+extern "C" {
+LV_FONT_DECLARE(panel_glyphs_14)
+LV_FONT_DECLARE(panel_glyphs_18)
+}
+
 namespace {
+
+const lv_font_t *panelFont(const lv_font_t *font) {
+  static const lv_font_t small = [] {
+    lv_font_t result = lv_font_montserrat_14;
+    result.fallback = &panel_glyphs_14;
+    return result;
+  }();
+  static const lv_font_t medium = [] {
+    lv_font_t result = lv_font_montserrat_18;
+    result.fallback = &panel_glyphs_18;
+    return result;
+  }();
+  if (font == &lv_font_montserrat_14) return &small;
+  if (font == &lv_font_montserrat_18) return &medium;
+  return font;
+}
 constexpr lv_color_t ESPRESSO = LV_COLOR_MAKE(0x2B, 0x13, 0x0C);
 constexpr lv_color_t BROWN = LV_COLOR_MAKE(0x3D, 0x23, 0x19);
 constexpr lv_color_t CREAM = LV_COLOR_MAKE(0xF5, 0xDF, 0xBF);
@@ -213,7 +234,7 @@ lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font,
                 lv_color_t color) {
   lv_obj_t *obj = lv_label_create(parent);
   lv_label_set_text(obj, text);
-  lv_obj_set_style_text_font(obj, font, 0);
+  lv_obj_set_style_text_font(obj, panelFont(font), 0);
   lv_obj_set_style_text_color(obj, color, 0);
   return obj;
 }
@@ -491,7 +512,7 @@ void setResponsiveText(lv_obj_t *object, const char *text, int maxWidth,
   lv_obj_set_width(object, maxWidth);
   lv_label_set_long_mode(object, LV_LABEL_LONG_CLIP);
   lv_obj_set_style_text_font(object,
-      strlen(text) >= compactAt ? compactFont : normalFont, 0);
+      panelFont(strlen(text) >= compactAt ? compactFont : normalFont), 0);
   lv_label_set_text(object, text);
 }
 
@@ -665,9 +686,11 @@ void fillEnergyChart(int period, const DashboardSnapshot &snapshot) {
   if (!snapshot.energyPeriodValid[period] || isnan(latest))
     snprintf(valueText, sizeof(valueText), "Geen data");
   else if (period < 2)
-    snprintf(valueText, sizeof(valueText), "Nu %.2f kW", latest);
+    snprintf(valueText, sizeof(valueText), "%sLaatste %.2f kW",
+             snapshot.pumpEnergyHistory[period] ? "WP " : "", latest);
   else
-    snprintf(valueText, sizeof(valueText), "Totaal %.1f kWh", total);
+    snprintf(valueText, sizeof(valueText), "%s %.1f kWh",
+             snapshot.pumpEnergyHistory[period] ? "WP ca." : "Totaal", total);
   if (energyValueLabels[period]) lv_label_set_text(energyValueLabels[period], valueText);
   lv_chart_refresh(energyPeriodCharts[period]);
 }
@@ -1444,7 +1467,7 @@ void updatePumpHistory() {
   if (isfinite(reading.delta)) snprintf(delta, sizeof(delta), "%.1f °C", reading.delta);
   const char *status = !isfinite(reading.watts) ? "Geen data" :
                        reading.active() ? "Actief" : "Stand-by";
-  lv_label_set_text_fmt(pumpHistoryStats, "%s   dT %s   %s", power, delta, status);
+  lv_label_set_text_fmt(pumpHistoryStats, "%s   ΔT %s   %s", power, delta, status);
 }
 
 void pumpHistoryPeriodEvent(lv_event_t *event) {
@@ -2283,3 +2306,40 @@ void uiShowPageForTest(int page) {
     lv_scr_load(energyHistoryScreen);
   }
 }
+
+#ifdef PANEL_MATTER_LIGHTING
+void uiPrintStateForTest(Print &output) {
+  const lv_obj_t *screen = lv_scr_act();
+  const struct { const lv_obj_t *screen; const char *name; } routes[] = {
+      {screens[GENERAL], "home"}, {screens[LIGHTING], "lighting"},
+      {screens[HEAT_PUMPS], "heat-pumps"}, {screens[WEATHER], "weather"},
+      {screens[SETTINGS], "settings"}, {temperatureHistoryScreen, "temperature-history"},
+      {energyHistoryScreen, "energy-history"}, {historyScreen, "pump-history"},
+      {lightDetailScreen, "light-detail"}, {generalSettingsScreen, "general-settings"},
+      {sourcesSettingsScreen, "sources"}, {externalSettingsScreen, "external"},
+      {displaySettingsScreen, "display"}, {diagnosticsScreen, "diagnostics"}};
+  const char *name = "unknown";
+  for (const auto &route : routes) {
+    if (screen == route.screen) {
+      name = route.name;
+      break;
+    }
+  }
+
+  unsigned energyRanges = 0;
+  unsigned pumpRanges = 0;
+  if (haveDashboardSnapshot) {
+    for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period)
+      if (lastDashboardSnapshot.energyPeriodValid[period]) energyRanges |= 1U << period;
+    for (int period = 0; period < PUMP_HISTORY_PERIODS; ++period) {
+      const auto &history = lastDashboardSnapshot.pumpHistory[historyPump][period];
+      for (int slot = 0; slot < PUMP_HISTORY_POINTS; ++slot) {
+        if (isfinite(history.supply[slot]) || isfinite(history.returnTemperature[slot]))
+          pumpRanges |= 1U << period;
+      }
+    }
+  }
+  output.printf("PANEL STATE %s %d %d %u %u %d\n", name, historyPump, historyPeriod,
+                energyRanges, pumpRanges, haveDashboardSnapshot);
+}
+#endif

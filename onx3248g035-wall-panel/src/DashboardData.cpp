@@ -303,6 +303,34 @@ void readPumpHistory(DashboardSnapshot &snapshot) {
   }
 }
 
+bool readPumpEnergyHistory(const char *range, const char *window, bool cumulative, float *values) {
+  for (int i = 0; i < TEMPERATURE_POINTS; ++i) values[i] = NAN;
+
+  String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
+      "  |> range(start: -" + String(range) + ")\n"
+      "  |> filter(fn: (r) => r._measurement == \"power\" and "
+      "r._field == \"value\" and r.sensor =~ /^heatpump-(6|9)kw$/)\n";
+  if (cumulative) {
+    // Estimate energy from observed minute averages. Missing minutes contribute no estimate.
+    flux += "  |> aggregateWindow(every: 1m, fn: mean, createEmpty: false, timeSrc: \"_start\")\n"
+        "  |> filter(fn: (r) => r._time >= r._start)\n";
+  }
+  flux += "  |> map(fn: (r) => ({r with slot: int(v: (uint(v: r._time) - uint(v: r._start)) / "
+      "uint(v: duration(v: \"" + String(window) + "\")))}))\n"
+      "  |> group(columns: [\"sensor\", \"slot\"])\n";
+  flux += cumulative ? "  |> sum()\n" : "  |> mean()\n";
+  flux += "  |> keep(columns: [\"sensor\", \"slot\", \"_value\"])\n"
+      "  |> group()";
+  bool valid = false;
+  readPumpRows(flux, [&](const String &, int slot, float value) {
+    if (slot < 0 || slot >= TEMPERATURE_POINTS || value < 0) return;
+    if (!isfinite(values[slot])) values[slot] = 0;
+    values[slot] += value / (cumulative ? 60000.0F : 1000.0F);
+    valid = true;
+  });
+  return valid;
+}
+
 void fetchDashboard() {
   DashboardSnapshot snapshot;
   float value[1];
@@ -315,6 +343,7 @@ void fetchDashboard() {
   snapshot.forecastValid = readForecast(snapshot);
   const char *ranges[TEMPERATURE_PERIOD_COUNT] = {"8h", "24h", "7d", "30d", "365d"};
   const char *windows[TEMPERATURE_PERIOD_COUNT] = {"40m", "2h", "14h", "60h", "30d"};
+  const char *pumpEnergyWindows[TEMPERATURE_PERIOD_COUNT] = {"40m", "2h", "14h", "60h", "30d10h"};
   const float windowHours[TEMPERATURE_PERIOD_COUNT] = {0.0F, 0.0F, 14.0F, 60.0F, 720.0F};
   for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
     const bool insideHistory = readTemperatureSeries("woonkamer", ranges[period], windows[period],
@@ -327,6 +356,12 @@ void fetchDashboard() {
     if (snapshot.energyPeriodValid[period] && period >= 2) {
       for (float &point : snapshot.energyHistory[period])
         if (!isnan(point)) point *= windowHours[period];
+    }
+    if (!snapshot.energyPeriodValid[period]) {
+      const bool valid = readPumpEnergyHistory(ranges[period], pumpEnergyWindows[period],
+                                               period >= 2, snapshot.energyHistory[period]);
+      snapshot.pumpEnergyHistory[period] = valid;
+      snapshot.energyPeriodValid[period] = valid;
     }
   }
   readPumpHistory(snapshot);

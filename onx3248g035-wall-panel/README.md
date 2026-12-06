@@ -20,6 +20,11 @@ Readings older than five minutes are unavailable. If the configured home power
 source is unavailable, the Home card shows the sum of available heat-pump
 power readings and marks it `WP`. Tap either heat pump for supply and return
 history over 3 hours, 24 hours, 7 days or 30 days.
+The Verbruik history also falls back to heat-pump meter readings when the
+configured energy series is unavailable. The 8-hour and 24-hour plots use kW.
+Longer ranges show estimated kWh from observed minute-average power readings.
+The `WP ca.` label identifies the estimate, and gaps mark time without readings.
+
 
 ## Configure locally
 
@@ -93,3 +98,28 @@ When adding a feature such as heat-pump history, check the internal heap's
 minimum free space and largest free block with Wi-Fi, Matter, and HTTPS active
 together. Check that the panel can boot, reconnect, refresh data, and accept
 touch input under that load.
+
+## Release checks
+
+Build both panel targets, then run the USB regression suite once per panel.
+Use a Python environment with `pyserial` installed.
+
+```bash
+./scripts/build-matter-panels.sh
+python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data
+```
+
+The suite walks the primary pages in both directions through the navigation
+handler, then uses touch injection to check Home shortcuts, history ranges,
+settings sections and back buttons. With `--live-data`, it also requires
+InfluxDB coverage for each energy and heat-pump range. Provisioned panels
+need Wi-Fi and live sources for that check. Run without the flag to check
+navigation on a bench unit with no data.
+
+For each board, also check the physical swipe gesture, vertical scrolling,
+backlight sleep and wake, and visual alignment. Verify the Wi-Fi scanner and
+remote management login, weather and temperature readings, and the settings
+keyboard and save/reboot flow. Use a test lamp to check discovery, its detail
+controls, tap and drag on the switch, and room and group actions. Test Matter
+pairing and network changes against a test setup before touching a live
+configuration. Record passing checks and anything skipped in the PR.

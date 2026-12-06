@@ -11,3 +11,9 @@
 - Build affected firmware targets locally. Record the date and scope of code changes at the top of `CHANGELOG.md` and check those files together before reporting completion. For user-facing changes, verify the affected device and interface and report the checks actually performed. Deploy when the user asks.
 
 - Keep ONX3248G035 and JC3248W535 release features in the shared Matter application. Use board conditionals for hardware differences. Run `scripts/build-matter-panels.sh` for firmware changes and verify affected behavior on both boards before release.
+
+- Run `scripts/check-panel.py <usb-port> --live-data` on each connected,
+  provisioned panel after firmware changes. Investigate failures before release.
+  The USB suite checks touch navigation and history coverage. Use the README
+  release checklist for hardware gestures, live integrations and controls with
+  side effects. Record any cases that could not be exercised on either board.
