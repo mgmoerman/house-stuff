@@ -54,8 +54,6 @@ enum Page : uint8_t { GENERAL, LIGHTING, HEAT_PUMPS, WEATHER, SETTINGS, PAGE_COU
 constexpr int HEAT_HISTORY_CLOCK = PAGE_COUNT;
 lv_obj_t *screens[PAGE_COUNT]{};
 lv_obj_t *historyScreen = nullptr;
-lv_obj_t *temperatureHistoryScreen = nullptr;
-lv_obj_t *energyHistoryScreen = nullptr;
 lv_obj_t *settingsScreen = nullptr;
 lv_obj_t *generalSettingsScreen = nullptr;
 lv_obj_t *sourcesSettingsScreen = nullptr;
@@ -90,14 +88,6 @@ struct RoomButton {
 };
 RoomButton roomButtons[2]{};
 #endif
-lv_obj_t *temperaturePeriodCharts[TEMPERATURE_PERIOD_COUNT] = {};
-lv_chart_series_t *temperatureInsideSeries[TEMPERATURE_PERIOD_COUNT] = {};
-lv_chart_series_t *temperatureOutsideSeries[TEMPERATURE_PERIOD_COUNT] = {};
-lv_obj_t *temperatureValueLabels[TEMPERATURE_PERIOD_COUNT] = {};
-lv_obj_t *energyPeriodCharts[TEMPERATURE_PERIOD_COUNT] = {};
-lv_chart_series_t *energySeries[TEMPERATURE_PERIOD_COUNT] = {};
-lv_obj_t *energyValueLabels[TEMPERATURE_PERIOD_COUNT] = {};
-lv_obj_t *energyScaleLabels[TEMPERATURE_PERIOD_COUNT] = {};
 DashboardSnapshot lastDashboardSnapshot;
 bool haveDashboardSnapshot = false;
 float latestTemperature = 21.2F;
@@ -543,223 +533,16 @@ lv_obj_t *makeChart(lv_obj_t *parent, int x, int y, int w, int h,
   return chart;
 }
 
-void fillTemperatureChart(lv_obj_t *chart, lv_chart_series_t *inside,
-                          lv_chart_series_t *outside,
-                          const DashboardSnapshot &snapshot, int period) {
-  if (!chart || !inside || !outside || period < 0 ||
-      period >= TEMPERATURE_PERIOD_COUNT) return;
-  for (int i = 0; i < TEMPERATURE_POINTS; ++i) {
-    const lv_coord_t insideValue = snapshot.periodValid[period] &&
-        !isnan(snapshot.insideHistory[period][i])
-        ? lroundf(snapshot.insideHistory[period][i]) : LV_CHART_POINT_NONE;
-    const lv_coord_t outsideValue = snapshot.periodValid[period] &&
-        !isnan(snapshot.outsideHistory[period][i])
-        ? lroundf(snapshot.outsideHistory[period][i]) : LV_CHART_POINT_NONE;
-    lv_chart_set_value_by_id(chart, inside, i, insideValue);
-    lv_chart_set_value_by_id(chart, outside, i, outsideValue);
-  }
-  lv_chart_refresh(chart);
-  if (temperatureValueLabels[period]) {
-    float latestInside = NAN;
-    float latestOutside = NAN;
-    for (int i = 0; i < TEMPERATURE_POINTS; ++i) {
-      if (!isnan(snapshot.insideHistory[period][i]))
-        latestInside = snapshot.insideHistory[period][i];
-      if (!isnan(snapshot.outsideHistory[period][i]))
-        latestOutside = snapshot.outsideHistory[period][i];
-    }
-    char values[48];
-    if (!isnan(latestInside) && !isnan(latestOutside))
-      snprintf(values, sizeof(values), "B %.1f C   Bu %.1f C", latestInside, latestOutside);
-    else
-      snprintf(values, sizeof(values), "B -- C   Bu -- C");
-    lv_label_set_text(temperatureValueLabels[period], values);
-  }
-}
+enum class HistoryView { Pump, Temperature, Energy };
+HistoryView historyView = HistoryView::Pump;
+int historyPump = 0;
+int historyPeriod = 1;
 
-void closeTemperatureHistory(lv_event_t *) {
-  lv_obj_t *old = temperatureHistoryScreen;
-  temperatureHistoryScreen = nullptr;
-  for (int i = 0; i < TEMPERATURE_PERIOD_COUNT; ++i) {
-    temperaturePeriodCharts[i] = nullptr;
-    temperatureInsideSeries[i] = nullptr;
-    temperatureOutsideSeries[i] = nullptr;
-    temperatureValueLabels[i] = nullptr;
-  }
-  loadPage(GENERAL);
-  if (old) lv_obj_del_async(old);
-}
+void showHistory(HistoryView view, bool animate = true);
 
-lv_obj_t *buildTemperatureHistory() {
-  lv_obj_t *screen = lv_obj_create(nullptr);
-  screenBase(screen);
-  lv_obj_t *back = lv_btn_create(screen);
-  lv_obj_set_pos(back, 8, 8);
-  lv_obj_set_size(back, 42, 42);
-  lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_shadow_width(back, 0, 0);
-  lv_obj_t *arrow = label(back, "<", &lv_font_montserrat_32, CREAM);
-  lv_obj_center(arrow);
-  lv_obj_add_event_cb(back, closeTemperatureHistory, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *title = label(screen, "Temperaturen", &lv_font_montserrat_24, CREAM);
-  lv_obj_set_pos(title, 56, 14);
+void openTemperatureHistory(lv_event_t *) { showHistory(HistoryView::Temperature); }
+void openEnergyHistory(lv_event_t *) { showHistory(HistoryView::Energy); }
 
-  lv_obj_t *body = lv_obj_create(screen);
-  lv_obj_set_pos(body, 0, 57);
-  lv_obj_set_size(body, 320, 423);
-  lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(body, 0, 0);
-  lv_obj_set_style_pad_all(body, 0, 0);
-  lv_obj_set_scroll_dir(body, LV_DIR_VER);
-  lv_obj_add_flag(body, LV_OBJ_FLAG_SCROLLABLE);
-
-  const char *titles[TEMPERATURE_PERIOD_COUNT] = {
-      "8 uur", "24 uur", "7 dagen", "1 maand", "1 jaar"};
-  for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
-    lv_obj_t *chartCard = card(body, BROWN, 10, 5 + period * 123, 300, 115);
-    lv_obj_t *heading = label(chartCard, titles[period], &lv_font_montserrat_18, CREAM);
-    lv_obj_set_pos(heading, 12, 7);
-    temperatureValueLabels[period] = label(chartCard, "B -- C   Bu -- C",
-                                           &lv_font_montserrat_14, SAND);
-    lv_obj_align(temperatureValueLabels[period], LV_ALIGN_TOP_RIGHT, -10, 10);
-    lv_obj_t *scale = label(chartCard, "30 °C\n20 °C\n10 °C\n0 °C\n-10 °C",
-                            &lv_font_montserrat_14, SAND);
-    lv_obj_set_style_text_line_space(scale, 0, 0);
-    lv_obj_set_pos(scale, 5, 32);
-    lv_obj_t *chart = makeChart(chartCard, 36, 34, 252, 70, -10, 30);
-    lv_obj_set_style_size(chart, 3, LV_PART_INDICATOR);
-    temperaturePeriodCharts[period] = chart;
-    temperatureInsideSeries[period] = lv_chart_add_series(chart, AMBER,
-                                                           LV_CHART_AXIS_PRIMARY_Y);
-    temperatureOutsideSeries[period] = lv_chart_add_series(chart, GREEN,
-                                                            LV_CHART_AXIS_PRIMARY_Y);
-    for (int i = 0; i < TEMPERATURE_POINTS; ++i) {
-      lv_chart_set_next_value(chart, temperatureInsideSeries[period], LV_CHART_POINT_NONE);
-      lv_chart_set_next_value(chart, temperatureOutsideSeries[period], LV_CHART_POINT_NONE);
-    }
-    if (haveDashboardSnapshot) fillTemperatureChart(chart,
-        temperatureInsideSeries[period], temperatureOutsideSeries[period],
-        lastDashboardSnapshot, period);
-  }
-  return screen;
-}
-
-void openTemperatureHistory(lv_event_t *) {
-  if (!temperatureHistoryScreen) temperatureHistoryScreen = buildTemperatureHistory();
-  lv_scr_load_anim(temperatureHistoryScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 90, 0, false);
-}
-
-void fillEnergyChart(int period, const DashboardSnapshot &snapshot) {
-  if (period < 0 || period >= TEMPERATURE_PERIOD_COUNT ||
-      !energyPeriodCharts[period] || !energySeries[period]) return;
-  float maximum = 0.0F;
-  float latest = NAN;
-  float total = 0.0F;
-  for (int i = 0; i < TEMPERATURE_POINTS; ++i) {
-    const float value = snapshot.energyHistory[period][i];
-    if (snapshot.energyPeriodValid[period] && !isnan(value)) {
-      maximum = max(maximum, value);
-      latest = value;
-      total += value;
-    }
-  }
-  float axisMaximum = period < 2 ? 10.0F : 50.0F;
-  if (maximum > 0.0F) {
-    const float step = maximum <= 5.0F ? 1.0F : 5.0F;
-    axisMaximum = max(step, ceilf(maximum / step) * step);
-  }
-  lv_chart_set_range(energyPeriodCharts[period], LV_CHART_AXIS_PRIMARY_Y,
-                     0, lroundf(axisMaximum * 10.0F));
-  for (int i = 0; i < TEMPERATURE_POINTS; ++i) {
-    const float value = snapshot.energyHistory[period][i];
-    const lv_coord_t point = snapshot.energyPeriodValid[period] && !isnan(value)
-                                 ? lroundf(value * 10.0F)
-                                 : LV_CHART_POINT_NONE;
-    lv_chart_set_value_by_id(energyPeriodCharts[period], energySeries[period], i, point);
-  }
-  const char *unit = period < 2 ? "kW" : "kWh";
-  char scale[48];
-  snprintf(scale, sizeof(scale), "%.0f %s\n%.0f %s\n0 %s",
-           axisMaximum, unit, axisMaximum / 2.0F, unit, unit);
-  if (energyScaleLabels[period]) lv_label_set_text(energyScaleLabels[period], scale);
-  char valueText[48];
-  if (!snapshot.energyPeriodValid[period] || isnan(latest))
-    snprintf(valueText, sizeof(valueText), "Geen data");
-  else if (period < 2)
-    snprintf(valueText, sizeof(valueText), "%sLaatste %.2f kW",
-             snapshot.pumpEnergyHistory[period] ? "WP " : "", latest);
-  else
-    snprintf(valueText, sizeof(valueText), "%s %.1f kWh",
-             snapshot.pumpEnergyHistory[period] ? "WP ca." : "Totaal", total);
-  if (energyValueLabels[period]) lv_label_set_text(energyValueLabels[period], valueText);
-  lv_chart_refresh(energyPeriodCharts[period]);
-}
-
-void closeEnergyHistory(lv_event_t *) {
-  lv_obj_t *old = energyHistoryScreen;
-  energyHistoryScreen = nullptr;
-  for (int i = 0; i < TEMPERATURE_PERIOD_COUNT; ++i) {
-    energyPeriodCharts[i] = nullptr;
-    energySeries[i] = nullptr;
-    energyValueLabels[i] = nullptr;
-    energyScaleLabels[i] = nullptr;
-  }
-  loadPage(GENERAL);
-  if (old) lv_obj_del_async(old);
-}
-
-lv_obj_t *buildEnergyHistory() {
-  lv_obj_t *screen = lv_obj_create(nullptr);
-  screenBase(screen);
-  lv_obj_t *back = lv_btn_create(screen);
-  lv_obj_set_pos(back, 8, 8);
-  lv_obj_set_size(back, 42, 42);
-  lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_shadow_width(back, 0, 0);
-  lv_obj_t *arrow = label(back, "<", &lv_font_montserrat_32, CREAM);
-  lv_obj_center(arrow);
-  lv_obj_add_event_cb(back, closeEnergyHistory, LV_EVENT_CLICKED, nullptr);
-  lv_obj_t *title = label(screen, "Verbruik", &lv_font_montserrat_24, CREAM);
-  lv_obj_set_pos(title, 56, 14);
-
-  lv_obj_t *body = lv_obj_create(screen);
-  lv_obj_set_pos(body, 0, 57);
-  lv_obj_set_size(body, 320, 423);
-  lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(body, 0, 0);
-  lv_obj_set_style_pad_all(body, 0, 0);
-  lv_obj_set_scroll_dir(body, LV_DIR_VER);
-  lv_obj_add_flag(body, LV_OBJ_FLAG_SCROLLABLE);
-
-  const char *titles[TEMPERATURE_PERIOD_COUNT] = {
-      "8 uur", "24 uur", "7 dagen", "1 maand", "1 jaar"};
-  for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
-    lv_obj_t *chartCard = card(body, BROWN, 10, 5 + period * 123, 300, 115);
-    lv_obj_t *heading = label(chartCard, titles[period], &lv_font_montserrat_18, CREAM);
-    lv_obj_set_pos(heading, 12, 7);
-    energyValueLabels[period] = label(chartCard, "Geen data", &lv_font_montserrat_14, SAND);
-    lv_obj_align(energyValueLabels[period], LV_ALIGN_TOP_RIGHT, -10, 10);
-    energyScaleLabels[period] = label(chartCard,
-        period < 2 ? "10 kW\n5 kW\n0 kW" : "50 kWh\n25 kWh\n0 kWh",
-        &lv_font_montserrat_14, SAND);
-    lv_obj_set_style_text_line_space(energyScaleLabels[period], 8, 0);
-    lv_obj_set_pos(energyScaleLabels[period], 5, 35);
-    lv_obj_t *chart = makeChart(chartCard, 62, 34, 226, 70, 0,
-                                period < 2 ? 100 : 500);
-    lv_obj_set_style_size(chart, 3, LV_PART_INDICATOR);
-    energyPeriodCharts[period] = chart;
-    energySeries[period] = lv_chart_add_series(chart, AMBER, LV_CHART_AXIS_PRIMARY_Y);
-    for (int i = 0; i < TEMPERATURE_POINTS; ++i)
-      lv_chart_set_next_value(chart, energySeries[period], LV_CHART_POINT_NONE);
-    if (haveDashboardSnapshot) fillEnergyChart(period, lastDashboardSnapshot);
-  }
-  return screen;
-}
-
-void openEnergyHistory(lv_event_t *) {
-  if (!energyHistoryScreen) energyHistoryScreen = buildEnergyHistory();
-  lv_scr_load_anim(energyHistoryScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 90, 0, false);
-}
 
 #ifdef PANEL_MATTER_LIGHTING
 void updateHomeRoomButtons() {
@@ -1190,14 +973,9 @@ lv_obj_t *buildLighting() {
   return screen;
 }
 
-int historyPump = 0;
-int historyPeriod = 1;
-void updatePumpHistory();
-
 void historyEvent(lv_event_t *event) {
   historyPump = reinterpret_cast<intptr_t>(lv_event_get_user_data(event));
-  updatePumpHistory();
-  lv_scr_load_anim(historyScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 250, 0, false);
+  showHistory(HistoryView::Pump);
 }
 
 void heatPumpCard(lv_obj_t *screen, int y, lv_color_t background,
@@ -1415,64 +1193,129 @@ lv_obj_t *buildHeatPumps() {
   return screen;
 }
 
-void backFromHistory(lv_event_t *) { loadPage(HEAT_PUMPS); }
+void backFromHistory(lv_event_t *) {
+  loadPage(historyView == HistoryView::Pump ? HEAT_PUMPS : GENERAL);
+}
 
-constexpr const char *historyRanges[] = {"3u", "24u", "7d", "30d"};
-lv_obj_t *pumpHistoryTitle;
-lv_obj_t *pumpHistoryChart;
-lv_chart_series_t *pumpHistorySeries[2];
-lv_obj_t *pumpHistoryButtons[PUMP_HISTORY_PERIODS];
-lv_obj_t *pumpHistoryTicks[3];
-lv_obj_t *pumpHistoryStart;
-lv_obj_t *pumpHistoryEmpty;
-lv_obj_t *pumpHistoryStats;
+constexpr const char *historyRanges[HISTORY_PERIODS] = {"3u", "24u", "7d", "30d"};
+constexpr lv_color_t HISTORY_CARD = LV_COLOR_MAKE(0xC4, 0x9C, 0x73);
+constexpr lv_color_t HISTORY_PRIMARY = LV_COLOR_MAKE(0x78, 0x34, 0x19);
+constexpr lv_color_t HISTORY_SECONDARY = LV_COLOR_MAKE(0x36, 0x43, 0x2C);
+lv_obj_t *historyTitle;
+lv_obj_t *historyChart;
+lv_chart_series_t *historySeries[2];
+lv_obj_t *historyLegend[2];
+lv_obj_t *historyButtons[HISTORY_PERIODS];
+lv_obj_t *historyTicks[3];
+lv_obj_t *historyStart;
+lv_obj_t *historyEmpty;
+lv_obj_t *historyStats;
 
-void updatePumpHistory() {
-  lv_label_set_text(pumpHistoryTitle, historyPump == 0 ? "Woonkamer" : "Overige ruimtes");
-  for (int i = 0; i < PUMP_HISTORY_PERIODS; ++i)
-    lv_obj_set_style_bg_color(pumpHistoryButtons[i], i == historyPeriod ? TERRACOTTA : GREEN, 0);
+void updateHistory() {
+  const auto &snapshot = lastDashboardSnapshot;
+  const bool pump = historyView == HistoryView::Pump;
+  const bool energy = historyView == HistoryView::Energy;
+  const bool longEnergy = energy && historyPeriod >= 2;
+  const char *unit = energy ? (longEnergy ? "kWh" : "kW") : "°C";
+  const float *primary = snapshot.insideHistory[historyPeriod];
+  const float *secondary = snapshot.outsideHistory[historyPeriod];
+  const char *title = "Temperatuur";
+  const char *firstLabel = "Binnen";
+  const char *secondLabel = "Buiten";
+  if (pump) {
+    const auto &history = snapshot.pumpHistory[historyPump][historyPeriod];
+    primary = history.supply;
+    secondary = history.returnTemperature;
+    title = historyPump == 0 ? "Woonkamer" : "Overige ruimtes";
+    firstLabel = "Aanvoer";
+    secondLabel = "Retour";
+  } else if (energy) {
+    primary = snapshot.energyHistory[historyPeriod];
+    secondary = nullptr;
+    title = "Verbruik";
+    firstLabel = snapshot.pumpEnergyHistory[historyPeriod] ? "Warmtepompen" : "Verbruik";
+    secondLabel = "";
+  }
 
-  const auto &history = lastDashboardSnapshot.pumpHistory[historyPump][historyPeriod];
-  const float *values[] = {history.supply, history.returnTemperature};
+  lv_label_set_text(historyTitle, title);
+  lv_label_set_text(historyLegend[0], firstLabel);
+  lv_label_set_text(historyLegend[1], secondLabel);
+  for (int i = 0; i < HISTORY_PERIODS; ++i)
+    lv_obj_set_style_bg_color(historyButtons[i], i == historyPeriod ? TERRACOTTA : BROWN, 0);
+
+  const float *values[] = {primary, secondary};
   float low = INFINITY;
   float high = -INFINITY;
+  float latest = NAN;
+  float total = 0;
   for (int series = 0; series < 2; ++series) {
-    for (int i = 0; i < PUMP_HISTORY_POINTS; ++i) {
+    for (int i = 0; i < HISTORY_POINTS; ++i) {
+      if (!haveDashboardSnapshot || !values[series] || !isfinite(values[series][i])) continue;
       const float value = values[series][i];
-      const bool valid = haveDashboardSnapshot && isfinite(value);
-      if (valid) {
-        low = fminf(low, value);
-        high = fmaxf(high, value);
+      low = fminf(low, value);
+      high = fmaxf(high, value);
+      if (series == 0) {
+        latest = value;
+        total += value;
       }
-      lv_chart_set_value_by_id(pumpHistoryChart, pumpHistorySeries[series], i,
-                               valid ? lroundf(value * 10) : LV_CHART_POINT_NONE);
     }
   }
 
   const bool hasPoints = isfinite(low);
-  const int bottom = hasPoints ? 5 * floorf(low / 5) : 0;
-  const int step = hasPoints ? fmaxf(5, 5 * ceilf((high - bottom) / 10)) : 5;
-  lv_chart_set_range(pumpHistoryChart, LV_CHART_AXIS_PRIMARY_Y, bottom * 10,
-                    (bottom + 2 * step) * 10);
+  const float interval = energy ? (high <= 4 ? 1 : 5) : 5;
+  const float bottom = hasPoints ? interval * floorf((pump ? low : fminf(low, 0)) / interval) : 0;
+  const float step = hasPoints ? fmaxf(interval, interval * ceilf((high - bottom) / (2 * interval))) : interval;
+  const float top = bottom + 2 * step;
+  // Normalize chart coordinates so large monthly kWh totals fit LVGL's coordinate type.
+  constexpr int plotScale = 1000;
+  for (int series = 0; series < 2; ++series) {
+    for (int i = 0; i < HISTORY_POINTS; ++i) {
+      const bool valid = haveDashboardSnapshot && values[series] && isfinite(values[series][i]);
+      lv_chart_set_value_by_id(historyChart, historySeries[series], i,
+          valid ? lroundf((values[series][i] - bottom) * plotScale / (top - bottom)) : LV_CHART_POINT_NONE);
+    }
+  }
   for (int i = 0; i < 3; ++i)
-    lv_label_set_text_fmt(pumpHistoryTicks[i], "%d °C", bottom + (2 - i) * step);
-  lv_label_set_text_fmt(pumpHistoryStart, "-%s", historyRanges[historyPeriod]);
-  if (hasPoints) lv_obj_add_flag(pumpHistoryEmpty, LV_OBJ_FLAG_HIDDEN);
-  else lv_obj_clear_flag(pumpHistoryEmpty, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text_fmt(historyTicks[i], "%d %s", static_cast<int>(top - i * step), unit);
+  lv_label_set_text_fmt(historyStart, "-%s", historyRanges[historyPeriod]);
+  if (hasPoints) lv_obj_add_flag(historyEmpty, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_clear_flag(historyEmpty, LV_OBJ_FLAG_HIDDEN);
 
-  const auto &reading = lastDashboardSnapshot.heatPumps[historyPump];
-  char power[24] = "-- kW";
-  char delta[24] = "-- °C";
-  if (isfinite(reading.watts)) snprintf(power, sizeof(power), "%.2f kW", reading.watts / 1000);
-  if (isfinite(reading.delta)) snprintf(delta, sizeof(delta), "%.1f °C", reading.delta);
-  const char *status = !isfinite(reading.watts) ? "Geen data" :
-                       reading.active() ? "Actief" : "Stand-by";
-  lv_label_set_text_fmt(pumpHistoryStats, "%s   ΔT %s   %s", power, delta, status);
+  char stats[84] = "Geen data";
+  if (pump) {
+    const auto &reading = snapshot.heatPumps[historyPump];
+    char power[24] = "-- kW";
+    char delta[24] = "-- °C";
+    if (isfinite(reading.watts)) snprintf(power, sizeof(power), "%.2f kW", reading.watts / 1000);
+    if (isfinite(reading.delta)) snprintf(delta, sizeof(delta), "%.1f °C", reading.delta);
+    const char *status = !isfinite(reading.watts) ? "Geen data" :
+                         reading.active() ? "Actief" : "Stand-by";
+    snprintf(stats, sizeof(stats), "%s   ΔT %s   %s", power, delta, status);
+  } else if (energy && hasPoints) {
+    const char *summary = longEnergy ? "Totaal" : "Laatste";
+    if (snapshot.pumpEnergyHistory[historyPeriod]) summary = longEnergy ? "WP ca." : "WP laatste";
+    snprintf(stats, sizeof(stats), "%s %.2f %s", summary, longEnergy ? total : latest, unit);
+  } else if (!energy && (snapshot.insideValid || snapshot.outsideValid)) {
+    char inside[24] = "-- °C";
+    char outside[24] = "-- °C";
+    if (snapshot.insideValid) snprintf(inside, sizeof(inside), "%.1f °C", snapshot.inside);
+    if (snapshot.outsideValid) snprintf(outside, sizeof(outside), "%.1f °C", snapshot.outside);
+    snprintf(stats, sizeof(stats), "Binnen %s   Buiten %s", inside, outside);
+  }
+  lv_label_set_text(historyStats, stats);
 }
 
-void pumpHistoryPeriodEvent(lv_event_t *event) {
+void showHistory(HistoryView view, bool animate) {
+  if (historyView != view) historyPeriod = 1;
+  historyView = view;
+  updateHistory();
+  if (animate) lv_scr_load_anim(historyScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0, false);
+  else lv_scr_load(historyScreen);
+}
+
+void historyPeriodEvent(lv_event_t *event) {
   historyPeriod = reinterpret_cast<intptr_t>(lv_event_get_user_data(event));
-  updatePumpHistory();
+  updateHistory();
 }
 
 lv_obj_t *buildHistory() {
@@ -1482,42 +1325,45 @@ lv_obj_t *buildHistory() {
   lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_center(label(back, LV_SYMBOL_LEFT, &lv_font_montserrat_18, CREAM));
   lv_obj_add_event_cb(back, backFromHistory, LV_EVENT_CLICKED, nullptr);
-  pumpHistoryTitle = label(screen, "Woonkamer", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(pumpHistoryTitle, 58, 18);
+  historyTitle = label(screen, "", &lv_font_montserrat_18, CREAM);
+  lv_obj_set_pos(historyTitle, 58, 18);
   clockLabels[HEAT_HISTORY_CLOCK] = label(screen, "--:--", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(clockLabels[HEAT_HISTORY_CLOCK], 253, 14);
 
-  for (int i = 0; i < PUMP_HISTORY_PERIODS; ++i) {
-    lv_obj_t *button = card(screen, GREEN, 8 + 77 * i, 61, 72, 39);
-    pumpHistoryButtons[i] = button;
+  for (int i = 0; i < HISTORY_PERIODS; ++i) {
+    lv_obj_t *button = card(screen, BROWN, 8 + 77 * i, 61, 72, 39);
+    historyButtons[i] = button;
     lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(label(button, historyRanges[i], &lv_font_montserrat_18, CREAM));
-    lv_obj_add_event_cb(button, pumpHistoryPeriodEvent, LV_EVENT_CLICKED,
+    lv_obj_add_event_cb(button, historyPeriodEvent, LV_EVENT_CLICKED,
                         reinterpret_cast<void *>(static_cast<intptr_t>(i)));
   }
 
-  lv_obj_t *graph = card(screen, CREAM, 8, 112, 304, 278);
-  lv_obj_set_pos(label(graph, "Aanvoer", &lv_font_montserrat_18, TERRACOTTA), 53, 12);
-  lv_obj_set_pos(label(graph, "Retour", &lv_font_montserrat_18, GREEN), 158, 12);
-  pumpHistoryChart = makeChart(graph, 53, 48, 239, 191, 0, 100);
-  lv_chart_set_div_line_count(pumpHistoryChart, 3, 5);
-  lv_chart_set_point_count(pumpHistoryChart, PUMP_HISTORY_POINTS);
-  lv_obj_set_style_size(pumpHistoryChart, 3, LV_PART_INDICATOR);
-  pumpHistorySeries[0] = lv_chart_add_series(pumpHistoryChart, TERRACOTTA, LV_CHART_AXIS_PRIMARY_Y);
-  pumpHistorySeries[1] = lv_chart_add_series(pumpHistoryChart, GREEN, LV_CHART_AXIS_PRIMARY_Y);
+  lv_obj_t *graph = card(screen, HISTORY_CARD, 8, 112, 304, 278);
+  historyLegend[0] = label(graph, "", &lv_font_montserrat_18, HISTORY_PRIMARY);
+  historyLegend[1] = label(graph, "", &lv_font_montserrat_18, HISTORY_SECONDARY);
+  lv_obj_set_pos(historyLegend[0], 62, 12);
+  lv_obj_set_pos(historyLegend[1], 167, 12);
+  historyChart = makeChart(graph, 62, 48, 230, 191, 0, 1000);
+  lv_chart_set_div_line_count(historyChart, 3, 5);
+  lv_chart_set_point_count(historyChart, HISTORY_POINTS);
+  lv_obj_set_style_line_color(historyChart, DARK_TEXT, LV_PART_MAIN);
+  lv_obj_set_style_size(historyChart, 3, LV_PART_INDICATOR);
+  historySeries[0] = lv_chart_add_series(historyChart, HISTORY_PRIMARY, LV_CHART_AXIS_PRIMARY_Y);
+  historySeries[1] = lv_chart_add_series(historyChart, HISTORY_SECONDARY, LV_CHART_AXIS_PRIMARY_Y);
 
   for (int i = 0; i < 3; ++i) {
-    pumpHistoryTicks[i] = label(graph, "", &lv_font_montserrat_14, DARK_TEXT);
-    lv_obj_set_pos(pumpHistoryTicks[i], 6, 40 + i * 95);
+    historyTicks[i] = label(graph, "", &lv_font_montserrat_14, DARK_TEXT);
+    lv_obj_set_pos(historyTicks[i], 6, 40 + i * 95);
   }
-  pumpHistoryStart = label(graph, "", &lv_font_montserrat_14, DARK_TEXT);
-  lv_obj_set_pos(pumpHistoryStart, 53, 245);
+  historyStart = label(graph, "", &lv_font_montserrat_14, DARK_TEXT);
+  lv_obj_set_pos(historyStart, 62, 245);
   lv_obj_set_pos(label(graph, "Nu", &lv_font_montserrat_14, DARK_TEXT), 271, 245);
-  pumpHistoryEmpty = label(graph, "Geen historie", &lv_font_montserrat_18, DARK_TEXT);
-  lv_obj_center(pumpHistoryEmpty);
-  lv_obj_t *stats = card(screen, GREEN, 8, 403, 304, 55);
-  pumpHistoryStats = label(stats, "", &lv_font_montserrat_18, CREAM);
-  lv_obj_center(pumpHistoryStats);
+  historyEmpty = label(graph, "Geen historie", &lv_font_montserrat_18, DARK_TEXT);
+  lv_obj_center(historyEmpty);
+  lv_obj_t *stats = card(screen, BROWN, 8, 403, 304, 55);
+  historyStats = label(stats, "", &lv_font_montserrat_18, CREAM);
+  lv_obj_center(historyStats);
   return screen;
 }
 
@@ -2140,7 +1986,6 @@ void uiHandleSwipe(int direction) {
   if (lightDetailScreen && lv_scr_act() == lightDetailScreen) return;
 #endif
   if (direction == 0 || lv_scr_act() == historyScreen ||
-      lv_scr_act() == temperatureHistoryScreen || lv_scr_act() == energyHistoryScreen ||
       lv_scr_act() == generalSettingsScreen || lv_scr_act() == sourcesSettingsScreen ||
       lv_scr_act() == externalSettingsScreen || lv_scr_act() == displaySettingsScreen ||
       lv_scr_act() == diagnosticsScreen ||
@@ -2185,7 +2030,6 @@ void uiSetDashboardData(const DashboardSnapshot &snapshot) {
   updateWeatherPage(snapshot);
   updateHeatPumpReadings(snapshot);
   haveDashboardSnapshot = true;
-  if (lv_scr_act() == historyScreen) updatePumpHistory();
   if (snapshot.insideValid) {
     latestTemperature = snapshot.inside;
     sensorValid = true;
@@ -2236,12 +2080,7 @@ void uiSetDashboardData(const DashboardSnapshot &snapshot) {
     if (forecastLabel) lv_label_set_text(forecastLabel, "Weer niet beschikbaar");
     if (forecastRangeLabel) lv_label_set_text(forecastRangeLabel, "");
   }
-  for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period) {
-    fillTemperatureChart(temperaturePeriodCharts[period],
-                         temperatureInsideSeries[period],
-                         temperatureOutsideSeries[period], snapshot, period);
-    fillEnergyChart(period, snapshot);
-  }
+  if (lv_scr_act() == historyScreen) updateHistory();
 }
 
 void uiSetVisualTestCase(int testCase) {
@@ -2295,15 +2134,12 @@ void uiShowPageForTest(int page) {
     loadPage(SETTINGS);
   } else if (page == 7) {
     loadPage(WEATHER);
-  } else if (page == 4 && historyScreen) {
-    updatePumpHistory();
-    lv_scr_load(historyScreen);
+  } else if (page == 4) {
+    showHistory(HistoryView::Pump, false);
   } else if (page == 5) {
-    if (!temperatureHistoryScreen) temperatureHistoryScreen = buildTemperatureHistory();
-    lv_scr_load(temperatureHistoryScreen);
+    showHistory(HistoryView::Temperature, false);
   } else if (page == 6) {
-    if (!energyHistoryScreen) energyHistoryScreen = buildEnergyHistory();
-    lv_scr_load(energyHistoryScreen);
+    showHistory(HistoryView::Energy, false);
   }
 }
 
@@ -2313,8 +2149,7 @@ void uiPrintStateForTest(Print &output) {
   const struct { const lv_obj_t *screen; const char *name; } routes[] = {
       {screens[GENERAL], "home"}, {screens[LIGHTING], "lighting"},
       {screens[HEAT_PUMPS], "heat-pumps"}, {screens[WEATHER], "weather"},
-      {screens[SETTINGS], "settings"}, {temperatureHistoryScreen, "temperature-history"},
-      {energyHistoryScreen, "energy-history"}, {historyScreen, "pump-history"},
+      {screens[SETTINGS], "settings"},
       {lightDetailScreen, "light-detail"}, {generalSettingsScreen, "general-settings"},
       {sourcesSettingsScreen, "sources"}, {externalSettingsScreen, "external"},
       {displaySettingsScreen, "display"}, {diagnosticsScreen, "diagnostics"}};
@@ -2326,20 +2161,25 @@ void uiPrintStateForTest(Print &output) {
     }
   }
 
+  if (screen == historyScreen) {
+    name = historyView == HistoryView::Pump ? "pump-history" :
+           historyView == HistoryView::Energy ? "energy-history" : "temperature-history";
+  }
+  unsigned temperatureRanges = 0;
   unsigned energyRanges = 0;
   unsigned pumpRanges = 0;
   if (haveDashboardSnapshot) {
-    for (int period = 0; period < TEMPERATURE_PERIOD_COUNT; ++period)
+    for (int period = 0; period < HISTORY_PERIODS; ++period) {
       if (lastDashboardSnapshot.energyPeriodValid[period]) energyRanges |= 1U << period;
-    for (int period = 0; period < PUMP_HISTORY_PERIODS; ++period) {
+      if (lastDashboardSnapshot.periodValid[period]) temperatureRanges |= 1U << period;
       const auto &history = lastDashboardSnapshot.pumpHistory[historyPump][period];
-      for (int slot = 0; slot < PUMP_HISTORY_POINTS; ++slot) {
+      for (int slot = 0; slot < HISTORY_POINTS; ++slot) {
         if (isfinite(history.supply[slot]) || isfinite(history.returnTemperature[slot]))
           pumpRanges |= 1U << period;
       }
     }
   }
-  output.printf("PANEL STATE %s %d %d %u %u %d\n", name, historyPump, historyPeriod,
-                energyRanges, pumpRanges, haveDashboardSnapshot);
+  output.printf("PANEL STATE %s %d %d %u %u %u %d\n", name, historyPump, historyPeriod,
+                energyRanges, pumpRanges, temperatureRanges, haveDashboardSnapshot);
 }
 #endif

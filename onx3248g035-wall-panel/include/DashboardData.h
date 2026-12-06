@@ -2,8 +2,10 @@
 
 #include <Arduino.h>
 
-constexpr int TEMPERATURE_PERIOD_COUNT = 5;
-constexpr int TEMPERATURE_POINTS = 12;
+constexpr int HISTORY_PERIODS = 4;
+constexpr int HISTORY_POINTS = 24;
+constexpr const char *HISTORY_RANGES[HISTORY_PERIODS] = {"3h", "24h", "7d", "30d"};
+constexpr const char *HISTORY_WINDOWS[HISTORY_PERIODS] = {"450s", "1h", "7h", "30h"};
 
 constexpr int WEATHER_HOUR_COUNT = 6;
 constexpr int WEATHER_DAY_COUNT = 5;
@@ -36,30 +38,27 @@ struct HeatPumpReading {
   bool active() const { return isfinite(watts) && watts > HEAT_PUMP_ACTIVE_WATTS; }
 };
 
-constexpr int PUMP_HISTORY_PERIODS = 4;
-constexpr int PUMP_HISTORY_POINTS = 24;
-
 struct PumpHistory {
-  float supply[PUMP_HISTORY_POINTS];
-  float returnTemperature[PUMP_HISTORY_POINTS];
+  float supply[HISTORY_POINTS];
+  float returnTemperature[HISTORY_POINTS];
 };
 
 struct DashboardSnapshot {
   HeatPumpReading heatPumps[HEAT_PUMP_COUNT];
-  PumpHistory pumpHistory[HEAT_PUMP_COUNT][PUMP_HISTORY_PERIODS];
+  PumpHistory pumpHistory[HEAT_PUMP_COUNT][HISTORY_PERIODS];
   bool insideValid = false;
   bool outsideValid = false;
-  bool periodValid[TEMPERATURE_PERIOD_COUNT] = {};
-  bool energyPeriodValid[TEMPERATURE_PERIOD_COUNT] = {};
-  bool pumpEnergyHistory[TEMPERATURE_PERIOD_COUNT] = {};
+  bool periodValid[HISTORY_PERIODS] = {};
+  bool energyPeriodValid[HISTORY_PERIODS] = {};
+  bool pumpEnergyHistory[HISTORY_PERIODS] = {};
   bool powerValid = false;
   bool forecastValid = false;
   float inside = NAN;
   float outside = NAN;
   float powerNow = NAN;
-  float insideHistory[TEMPERATURE_PERIOD_COUNT][TEMPERATURE_POINTS] = {};
-  float outsideHistory[TEMPERATURE_PERIOD_COUNT][TEMPERATURE_POINTS] = {};
-  float energyHistory[TEMPERATURE_PERIOD_COUNT][TEMPERATURE_POINTS] = {};
+  float insideHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
+  float outsideHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
+  float energyHistory[HISTORY_PERIODS][HISTORY_POINTS] = {};
   char forecast[24] = "Geen data";
   float forecastMax = NAN;
   float forecastMin = NAN;
