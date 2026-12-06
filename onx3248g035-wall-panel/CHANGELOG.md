@@ -2,6 +2,10 @@
 
 ## 2026-12-06
 
+- Align the header controls, giving the Home power button more space beside Wi-Fi.
+
+- Replace the home chart with Woonkamer and Kantoor light controls. The lamp detail screen can save a room on this panel when a lamp name does not identify it.
+
 - Add a power button next to Wi-Fi on the main pages. Touch the screen to restore the backlight without activating the underlying control.
 
 - Remove the red, yellow, and blue lamp-detail presets. Keep brightness and white-temperature controls.

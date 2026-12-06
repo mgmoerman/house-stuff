@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <memory>
 #include <vector>
+#include <strings.h>
 #include <esp_matter.h>
 #include <esp_matter_controller_client.h>
 #include <esp_matter_controller_pairing_command.h>
@@ -22,6 +23,9 @@ using chip::TLV::TLVReader;
 struct Peer { uint64_t node; bool bridge; };
 std::vector<Peer> peers;
 std::vector<PanelLight> lights;
+struct RoomAssignment { uint64_t node; uint16_t endpoint; LightRoom room; };
+std::vector<RoomAssignment> roomAssignments;
+constexpr size_t MAX_ROOM_ASSIGNMENTS = 64;
 struct DetailJob {
   PanelLight light;
   bool bridge;
@@ -52,6 +56,29 @@ PanelLight *find(uint64_t node, uint16_t endpoint) {
   for (auto &light : lights)
     if (light.node == node && light.endpoint == endpoint) return &light;
   return nullptr;
+}
+
+LightRoom savedRoom(uint64_t node, uint16_t endpoint) {
+  for (const auto &entry : roomAssignments) {
+    if (entry.node == node && entry.endpoint == endpoint) return entry.room;
+  }
+  return LightRoom::Automatic;
+}
+
+bool roomNamePrefix(const char *name, const char *prefix) {
+  const size_t length = strlen(prefix);
+  if (strncasecmp(name, prefix, length) != 0) return false;
+  const char end = name[length];
+  return end == '\0' || end == ' ' || end == '-' || end == '_';
+}
+
+LightRoom resolvedRoom(const PanelLight &light) {
+  if (light.room != LightRoom::Automatic) return light.room;
+  if (roomNamePrefix(light.name, "Woonkamer") || roomNamePrefix(light.name, "Living room"))
+    return LightRoom::LivingRoom;
+  if (roomNamePrefix(light.name, "Kantoor") || roomNamePrefix(light.name, "Office"))
+    return LightRoom::Office;
+  return LightRoom::None;
 }
 
 void readDetails(const PanelLight &light, bool bridge, unsigned step) {
@@ -151,6 +178,7 @@ void refresh(const Peer &peer, bool verify = false) {
           return;
         }
         PanelLight newLight{node, path.mEndpointId, on, false, {}};
+        newLight.room = savedRoom(node, path.mEndpointId);
         snprintf(newLight.name, sizeof(newLight.name), "Lamp %u", path.mEndpointId);
         lights.push_back(newLight);
         detailJobs.push_back({newLight, peer.bridge, 0});
@@ -195,6 +223,13 @@ void setPower(const PanelLight &light, bool on) {
 
 void lightingBegin() {
   store.begin("panel-lighting", false);
+  const size_t roomBytes = store.getBytesLength("rooms");
+  if (roomBytes && roomBytes % sizeof(RoomAssignment) == 0 &&
+      roomBytes <= MAX_ROOM_ASSIGNMENTS * sizeof(RoomAssignment)) {
+    roomAssignments.resize(roomBytes / sizeof(RoomAssignment));
+    if (store.getBytes("rooms", roomAssignments.data(), roomBytes) != roomBytes)
+      roomAssignments.clear();
+  }
   const size_t bytes = store.getBytesLength("peers");
   if (bytes && bytes % sizeof(Peer) == 0 && bytes <= 32 * sizeof(Peer)) {
     peers.resize(bytes / sizeof(Peer));
@@ -323,6 +358,61 @@ void lightingAll(bool on) {
   esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
   for (const auto &light : lights) setPower(light, on);
   lastRefresh = millis() - 9000;
+}
+
+RoomPower lightingRoomPower(LightRoom room) {
+  if (!ready) return RoomPower::Empty;
+  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+  bool on = false;
+  bool off = false;
+  for (const auto &light : lights) {
+    if (resolvedRoom(light) != room) continue;
+    if (light.on) on = true;
+    else off = true;
+  }
+  if (on && off) return RoomPower::Mixed;
+  if (on) return RoomPower::On;
+  if (off) return RoomPower::Off;
+  return RoomPower::Empty;
+}
+
+void lightingToggleRoom(LightRoom room) {
+  if (!ready) return;
+  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+  const bool turnOn = std::none_of(lights.begin(), lights.end(), [room](const PanelLight &light) {
+    return light.on && resolvedRoom(light) == room;
+  });
+  for (const auto &light : lights) {
+    if (resolvedRoom(light) == room && light.on != turnOn) setPower(light, turnOn);
+  }
+  lastRefresh = millis() - 9000;
+}
+
+bool lightingSetRoom(const PanelLight &light, LightRoom room) {
+  if (!ready || room > LightRoom::None) return false;
+  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
+  auto *item = find(light.node, light.endpoint);
+  if (!item) return false;
+
+  auto next = roomAssignments;
+  auto entry = std::find_if(next.begin(), next.end(), [&](const RoomAssignment &assignment) {
+    return assignment.node == light.node && assignment.endpoint == light.endpoint;
+  });
+  if (room == LightRoom::Automatic) {
+    if (entry != next.end()) next.erase(entry);
+  } else if (entry != next.end()) {
+    entry->room = room;
+  } else {
+    if (next.size() >= MAX_ROOM_ASSIGNMENTS) return false;
+    next.push_back({light.node, light.endpoint, room});
+  }
+  const size_t bytes = next.size() * sizeof(RoomAssignment);
+  const bool saved = bytes ? store.putBytes("rooms", next.data(), bytes) == bytes
+                           : !store.isKey("rooms") || store.remove("rooms");
+  if (!saved) return false;
+  roomAssignments.swap(next);
+  item->room = room;
+  return true;
 }
 
 namespace {
