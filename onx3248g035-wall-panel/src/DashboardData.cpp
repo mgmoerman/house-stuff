@@ -256,7 +256,12 @@ bool readSolarSeries(const char *range, const char *window, float *values, int m
     for (int i = 0; i < maximum; ++i) values[i] = NAN;
     return false;
   }
-  return readSeries(source, source.location.c_str(), range, window, values, maximum);
+  if (!readSeries(source, source.location.c_str(), range, window, values, maximum)) {
+    for (int i = 0; i < maximum; ++i) values[i] = NAN;
+    return false;
+  }
+  for (int i = 0; i < maximum; ++i) values[i] /= 1000.0F;
+  return true;
 }
 
 void readHeatPumps(DashboardSnapshot &snapshot) {

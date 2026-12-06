@@ -26,13 +26,12 @@ heat-pump consumption. The 3-hour and 24-hour plots use kW. Longer ranges
 show estimated kWh from observed minute-average power readings. The
 `WP ca.` label identifies the estimate, and gaps mark time without readings.
 
-To populate Zonnepanelen, go to **Instellingen → Bronnen → Zonnepanelen**.
-Use the bucket, measurement, field and optional sensor tag for a numeric
-solar production series in kW. An empty bucket uses the panel's default
+Zonnepanelen defaults to the Growatt production meter in InfluxDB
+(`home`, `power`, `value`, sensor `growatt-8kw`). Change the source in
+**Instellingen → Bronnen → Zonnepanelen**. The configured field must contain
+numeric power readings in watts. An empty bucket uses the panel's default
 InfluxDB bucket. The Home card displays the latest reading from the last
-15 minutes. Its four history tabs plot average production in kW.
-The source is initially empty, so the card and chart show placeholders
-until it is configured and the panel receives readings.
+15 minutes in kW, and the four history tabs plot average production in kW.
 
 
 ## Configure locally
