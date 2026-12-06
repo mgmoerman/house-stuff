@@ -429,7 +429,7 @@ void addDots(lv_obj_t *screen, int selected) {
 
 void addScreenSleepButton(lv_obj_t *screen) {
   auto *button = lv_btn_create(screen);
-  lv_obj_set_pos(button, 253, 7);
+  lv_obj_set_pos(button, 253, 12);
   lv_obj_set_size(button, 31, 35);
   lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
   lv_obj_set_style_bg_color(button, BROWN, LV_STATE_PRESSED);
