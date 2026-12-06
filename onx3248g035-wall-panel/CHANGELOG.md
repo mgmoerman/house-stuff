@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Remove the red, yellow, and blue lamp-detail presets. Keep brightness and white-temperature controls.
+
 - Label humidity and wind explicitly on the weather page.
 
 - Start and refresh the group white-to-warm slider from the lamps’ reported white temperatures. Keep its position steady while dragging.
