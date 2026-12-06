@@ -54,7 +54,6 @@ lv_color_t pixelBuffer[LCD_H_RES * LVGL_BUF_LINES];
 lv_color_t *screenshotBuffer = nullptr;
 #endif
 #endif
-volatile int pendingSwipe = 0;
 uint8_t requestedBrightness = 100;
 bool screenSleeping = false;
 bool wakeTouchHeld = false;
@@ -75,7 +74,6 @@ void wakeScreen() {
 lv_point_t usbTapPoint{};
 uint32_t usbTapUntil = 0;
 bool usbTapActive = false;
-bool suppressSwipe = false;
 #endif
 
 #if !defined(BOARD_JC3248W535)
@@ -151,10 +149,8 @@ void readTouch(lv_indev_drv_t *, lv_indev_data_t *data) {
 #endif
   static int16_t lastX = 0;
   static int16_t lastY = 0;
-  static int16_t startX = 0;
-  static int16_t startY = 0;
-  static bool wasPressed = false;
 #if defined(BOARD_JC3248W535)
+  static bool wasPressed = false;
   static uint32_t lastTouchSeenMs = 0;
   constexpr uint32_t RELEASE_DEBOUNCE_MS = 150;
   const uint32_t now = millis();
@@ -179,14 +175,9 @@ void readTouch(lv_indev_drv_t *, lv_indev_data_t *data) {
       data->point = {lastX, lastY};
       return;
     }
-    if (!wasPressed) {
-#ifdef PANEL_MATTER_LIGHTING
-      suppressSwipe = false;
+#if defined(BOARD_JC3248W535)
+    wasPressed = true;
 #endif
-      startX = lastX;
-      startY = lastY;
-      wasPressed = true;
-    }
     data->state = LV_INDEV_STATE_PR;
   } else {
     if (wakeTouchHeld) {
@@ -202,26 +193,15 @@ void readTouch(lv_indev_drv_t *, lv_indev_data_t *data) {
     }
 #if defined(BOARD_JC3248W535)
     // This controller occasionally misses one or more polls while a finger is
-    // still down. Do not turn those short gaps into separate swipe gestures.
+    // still down. Treat those short report gaps as part of the same touch.
     if (wasPressed && now - lastTouchSeenMs < RELEASE_DEBOUNCE_MS) {
       data->state = LV_INDEV_STATE_PR;
       data->point.x = lastX;
       data->point.y = lastY;
       return;
     }
+    wasPressed = false;
 #endif
-    if (wasPressed) {
-      const int dx = lastX - startX;
-      const int dy = lastY - startY;
-      if (abs(dx) >= 58 && abs(dx) > abs(dy) * 2
-#ifdef PANEL_MATTER_LIGHTING
-          && !suppressSwipe
-#endif
-      ) {
-        if (pendingSwipe == 0) pendingSwipe = dx < 0 ? 1 : -1;
-      }
-      wasPressed = false;
-    }
     data->state = LV_INDEV_STATE_REL;
   }
   data->point.x = lastX;
@@ -301,8 +281,6 @@ void displayLoop() {
 }
 
 #ifdef PANEL_MATTER_LIGHTING
-void displaySuppressSwipe() { suppressSwipe = true; }
-
 void displayUsbTap(int x, int y) {
   if (x < 0 || x >= LCD_H_RES || y < 0 || y >= LCD_V_RES) return;
   if (screenSleeping) {
@@ -316,12 +294,6 @@ void displayUsbTap(int x, int y) {
 }
 #endif
 
-int displayTakeSwipe() {
-  const int swipe = pendingSwipe;
-  pendingSwipe = 0;
-  return swipe;
-}
-
 void displaySetBrightness(uint8_t percent) {
   percent = constrain(percent, 1, 100);
   if (percent == requestedBrightness) return;
@@ -331,7 +303,6 @@ void displaySetBrightness(uint8_t percent) {
 
 void displaySleep() {
   screenSleeping = true;
-  pendingSwipe = 0;
   applyBacklight();
 }
 

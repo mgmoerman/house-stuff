@@ -13,28 +13,48 @@ def run_panel_checks(port, require_live_data, require_solar_data):
 
     def read_reply(command, prefix):
         # Drop asynchronous logs and responses left over from an earlier request.
-        port.reset_input_buffer()
-        send(command)
-        deadline = time.monotonic() + 4
-        while time.monotonic() < deadline:
-            response = port.readline().decode("utf-8", errors="replace").strip()
-            if response.startswith(prefix):
-                return response[len(prefix):]
+        for _ in range(2):
+            port.reset_input_buffer()
+            send(command)
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                response = port.readline().decode("utf-8", errors="replace").strip()
+                if response.startswith(prefix):
+                    return response[len(prefix):]
+            print(f"No USB reply to {command}, polling again", flush=True)
         raise RuntimeError(f"No reply to {command}. Check USB and the installed firmware.")
 
     def read_state():
         route, *values = read_reply("state", "PANEL STATE ").split()
         return route, *map(int, values)
 
+    last_state = None
+
     def expect(route, command=None, pump=None, period=None):
+        nonlocal last_state
+
+        def matches(state):
+            return state[0] == route and (pump is None or state[1] == pump) and (
+                period is None or state[2] == period
+            )
+
         if command:
             send(command)
             time.sleep(0.65)
         state = read_state()
-        if state[0] != route or (pump is not None and state[1] != pump) or (
-            period is not None and state[2] != period
+        # A USB tap can expire during a busy frame. Retry once only when the
+        # requested route or range still differs and the UI has stayed put.
+        if (
+            command and command.startswith("tap ") and not matches(state)
+            and last_state and state[:3] == last_state[:3]
         ):
+            print(f"RETRY {command}: UI stayed on {state[0]}", flush=True)
+            send(command)
+            time.sleep(0.85)
+            state = read_state()
+        if not matches(state):
             raise RuntimeError(f"{command}: expected {route}, pump {pump}, range {period}; got {state}")
+        last_state = state
         print(f"PASS {command or 'state'} → {route}", flush=True)
         return state
 
@@ -52,18 +72,22 @@ def run_panel_checks(port, require_live_data, require_solar_data):
                     raise RuntimeError("The live dashboard refresh did not complete")
                 time.sleep(2)
 
-        expect("lighting", "swipe left")
+        tap(160, 462, "home")
+        # A tap on an arrow wakes the display without activating that arrow.
+        tap(179, 25, "home")
+        tap(292, 25, "home")
+        tap(292, 25, "lighting")
         if int(read_reply("lights", "PANEL LIGHTS ")):
             tap(60, 85, "light-detail")
             tap(25, 27, "lighting")
         else:
             print("SKIP lamp detail: no paired lamp is currently discoverable", flush=True)
         for route in ("heat-pumps", "weather", "settings"):
-            expect(route, "swipe left")
-        expect("settings", "swipe left")
+            tap(292, 25, route)
+        tap(292, 25, "settings")
         for route in ("weather", "heat-pumps", "lighting", "home"):
-            expect(route, "swipe right")
-        expect("home", "swipe right")
+            tap(247, 25, route)
+        tap(247, 25, "home")
 
         def check_history_tabs(route, coverage_mask, pump=None, require_data=require_live_data):
             for period, x in enumerate((42, 119, 196, 273)):
@@ -87,8 +111,8 @@ def run_panel_checks(port, require_live_data, require_solar_data):
         for pump, y in enumerate((251, 325)):
             tap(242, y, "pump-history", pump=pump)
             tap(25, 27, "home")
-        expect("lighting", "swipe left")
-        expect("heat-pumps", "swipe left")
+        tap(292, 25, "lighting")
+        tap(292, 25, "heat-pumps")
         for pump, y in enumerate((140, 340)):
             tap(145, y, "pump-history", pump=pump)
             check_history_tabs("pump-history", coverage_mask=4, pump=pump)

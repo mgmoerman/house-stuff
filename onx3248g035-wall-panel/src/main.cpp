@@ -41,10 +41,6 @@ void checkUsbDiagnostics() {
       uiShowPageForTest(command[11] - '0');
     } else if (!strcmp(command, "panel state")) {
       uiPrintStateForTest(Serial);
-    } else if (!strcmp(command, "panel swipe left")) {
-      uiHandleSwipe(1);
-    } else if (!strcmp(command, "panel swipe right")) {
-      uiHandleSwipe(-1);
     } else if (!strncmp(command, "panel tap ", 10)) {
       int x = 0;
       int y = 0;
@@ -80,7 +76,6 @@ void setup() {
 
 void loop() {
   displayLoop();
-  uiHandleSwipe(displayTakeSwipe());
   sensorsLoop();
   networkLoop();
 #ifdef PANEL_MATTER_LIGHTING

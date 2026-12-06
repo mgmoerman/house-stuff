@@ -423,46 +423,10 @@ void screenBase(lv_obj_t *screen) {
   lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-void addHeader(lv_obj_t *screen, const char *title, bool back, int clockIndex) {
-  if (back) {
-    lv_obj_t *button = lv_btn_create(screen);
-    lv_obj_set_pos(button, 10, 10);
-    lv_obj_set_size(button, 42, 42);
-    lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_shadow_width(button, 0, 0);
-    lv_obj_t *arrow = label(button, "<", &lv_font_montserrat_32, CREAM);
-    lv_obj_center(arrow);
-  }
-  lv_obj_t *titleLabel = label(screen, title, &lv_font_montserrat_24, CREAM);
-  lv_obj_set_pos(titleLabel, back ? 58 : 16, 17);
-  clockLabels[clockIndex] = label(screen, "14:32", &lv_font_montserrat_18, CREAM);
-  lv_obj_align(clockLabels[clockIndex], LV_ALIGN_TOP_RIGHT, -42, 20);
-  if (clockIndex < PAGE_COUNT) {
-    wifiLabels[clockIndex] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
-    lv_obj_align(wifiLabels[clockIndex], LV_ALIGN_TOP_RIGHT, -10, 20);
-  }
-}
-
-void addDots(lv_obj_t *screen, int selected) {
-  for (int i = 0; i < PAGE_COUNT; ++i) {
-    lv_obj_t *dot = lv_obj_create(screen);
-    lv_obj_set_size(dot, 8, 8);
-    lv_obj_set_pos(dot, (320 - ((PAGE_COUNT - 1) * 18 + 8)) / 2 + i * 18, 459);
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_width(dot, 0, 0);
-    lv_obj_set_style_bg_color(dot, i == selected ? CREAM : SAND, 0);
-    lv_obj_set_style_bg_opa(dot, i == selected ? LV_OPA_COVER : LV_OPA_50, 0);
-    lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-    // Indicators are deliberately not clickable.  A swipe ending over a dot
-    // must never be interpreted as a second navigation action.
-    lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-  }
-}
-
 void addScreenSleepButton(lv_obj_t *screen, int x) {
   auto *button = lv_btn_create(screen);
-  lv_obj_set_pos(button, x, 12);
-  lv_obj_set_size(button, 31, 35);
+  lv_obj_set_pos(button, x, 8);
+  lv_obj_set_size(button, 31, 34);
   lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
   lv_obj_set_style_bg_color(button, BROWN, LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -470,16 +434,6 @@ void addScreenSleepButton(lv_obj_t *screen, int x) {
   auto *icon = label(button, LV_SYMBOL_POWER, &lv_font_montserrat_18, SAND);
   lv_obj_center(icon);
   lv_obj_add_event_cb(button, [](lv_event_t *) { displaySleep(); }, LV_EVENT_CLICKED, nullptr);
-}
-
-void addTopLevelHeader(lv_obj_t *screen, int page, const char *title) {
-  lv_obj_t *titleLabel = label(screen, title, &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(titleLabel, 16, 17);
-  clockLabels[page] = label(screen, "14:32", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(clockLabels[page], 201, 19);
-  addScreenSleepButton(screen, 253);
-  wifiLabels[page] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(wifiLabels[page], 287, 18);
 }
 
 void pageEvent(lv_event_t *event) {
@@ -491,6 +445,36 @@ void makePageHotspot(lv_obj_t *parent, int page) {
   lv_obj_add_flag(parent, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(parent, pageEvent, LV_EVENT_CLICKED,
                       reinterpret_cast<void *>(static_cast<intptr_t>(page)));
+}
+
+void addTopLevelHeader(lv_obj_t *screen, int page, const char *title = nullptr) {
+  if (title) {
+    lv_obj_set_pos(label(screen, title, &lv_font_montserrat_18, CREAM), 12, 4);
+    clockLabels[page] = label(screen, "--:--", &lv_font_montserrat_14, SAND);
+    lv_obj_set_pos(clockLabels[page], 12, 24);
+  }
+  addScreenSleepButton(screen, 164);
+  wifiLabels[page] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_18, CREAM);
+  lv_obj_set_width(wifiLabels[page], 27);
+  lv_obj_set_style_text_align(wifiLabels[page], LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_pos(wifiLabels[page], 195, 15);
+
+  const char *icons[] = {LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
+  for (int i = 0; i < 2; ++i) {
+    const int destination = page + (i == 0 ? -1 : 1);
+    const bool available = destination >= GENERAL && destination <= SETTINGS;
+    auto *button = card(screen, BROWN, 228 + i * 44, 8, 39, 34);
+    lv_obj_set_style_radius(button, 10, 0);
+    lv_obj_set_style_bg_color(button, TERRACOTTA, LV_STATE_PRESSED);
+    auto *icon = label(button, icons[i], &lv_font_montserrat_18, available ? CREAM : SAND);
+    lv_obj_center(icon);
+    if (available) {
+      makePageHotspot(button, destination);
+    } else {
+      lv_obj_set_style_text_opa(icon, LV_OPA_40, 0);
+      lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    }
+  }
 }
 
 WeatherIconId weatherIconFor(const char *description) {
@@ -628,9 +612,7 @@ lv_obj_t *buildGeneral() {
   lv_obj_set_pos(clockLabels[GENERAL], 16, 2);
   dateLabel = label(screen, "Datum laden...", &lv_font_montserrat_14, CREAM);
   lv_obj_set_pos(dateLabel, 17, 43);
-  wifiLabels[GENERAL] = label(screen, LV_SYMBOL_WIFI, &lv_font_montserrat_24, CREAM);
-  lv_obj_align(wifiLabels[GENERAL], LV_ALIGN_TOP_RIGHT, -15, 17);
-  addScreenSleepButton(screen, 243);
+  addTopLevelHeader(screen, GENERAL);
 
   insideTempLabel = label(screen, "--,- C", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(insideTempLabel, 66, 96);
@@ -719,7 +701,6 @@ lv_obj_t *buildGeneral() {
   lv_obj_add_flag(solar, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(solar, openSolarHistory, LV_EVENT_CLICKED, nullptr);
 
-  addDots(screen, GENERAL);
   return screen;
 }
 
@@ -780,8 +761,6 @@ lv_obj_t *lightSlider(lv_obj_t *parent, int x, int y, int width, int value,
   lv_obj_set_style_bg_color(slider, CREAM, LV_PART_KNOB);
   lv_slider_set_range(slider, 0, 100);
   lv_slider_set_value(slider, value, LV_ANIM_OFF);
-  lv_obj_add_event_cb(slider, [](lv_event_t *) { displaySuppressSwipe(); },
-                      LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(slider, callback, LV_EVENT_RELEASED, nullptr);
   return slider;
 }
@@ -859,7 +838,6 @@ void lightPowerGesture(lv_event_t *event) {
     lv_point_t point;
     lv_indev_get_point(input, &point);
     if (code == LV_EVENT_PRESSED) {
-      displaySuppressSwipe();
       pressX = point.x;
       dragged = false;
     } else if (abs(point.x - pressX) >= dragThreshold) {
@@ -1006,7 +984,6 @@ lv_obj_t *buildLighting() {
   lv_obj_set_pos(background, 0, 0);
 #endif
   addTopLevelHeader(screen, LIGHTING, "Verlichting");
-  addDots(screen, LIGHTING);
   return screen;
 }
 
@@ -1128,7 +1105,6 @@ lv_obj_t *buildWeather() {
     row.temperature = weatherLabel(days, "--", 238, y + 3, 29, &lv_font_montserrat_14, CREAM, LV_TEXT_ALIGN_RIGHT);
     row.low = weatherLabel(days, "--", 269, y + 3, 29, &lv_font_montserrat_14, SAND, LV_TEXT_ALIGN_RIGHT);
   }
-  addDots(screen, WEATHER);
   return screen;
 }
 
@@ -1226,7 +1202,6 @@ lv_obj_t *buildHeatPumps() {
     lv_obj_add_event_cb(hotspot, historyEvent, LV_EVENT_CLICKED,
                         reinterpret_cast<void *>(static_cast<intptr_t>(i)));
   }
-  addDots(screen, HEAT_PUMPS);
   return screen;
 }
 
@@ -1753,7 +1728,6 @@ lv_obj_t *buildSettings() {
   lv_obj_add_event_cb(settingsKeyboard, hideKeyboard, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(settingsKeyboard, hideKeyboard, LV_EVENT_CANCEL, nullptr);
   lv_obj_add_flag(settingsKeyboard, LV_OBJ_FLAG_HIDDEN);
-  addDots(screen, SETTINGS);
   return screen;
 }
 
@@ -1941,7 +1915,7 @@ void loadPage(int index) {
   if (index < 0 || index > SETTINGS || !screens[index]) return;
   currentPage = index;
   // Animated full-screen moves can expose a blank RGB refresh frame on this
-  // panel. Keep gesture navigation, but switch the LVGL screen atomically.
+  // panel. Switch the LVGL screen atomically when navigating.
   lv_scr_load_anim(screens[index], LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
 }
 
@@ -2021,19 +1995,6 @@ void uiLoop() {
     lv_obj_set_style_text_color(wifi,
         rssi >= -67 ? GREEN : (rssi >= -78 ? AMBER : TERRACOTTA), 0);
   }
-}
-
-void uiHandleSwipe(int direction) {
-#ifdef PANEL_MATTER_LIGHTING
-  if (lightDetailScreen && lv_scr_act() == lightDetailScreen) return;
-#endif
-  if (direction == 0 || lv_scr_act() == historyScreen ||
-      lv_scr_act() == generalSettingsScreen || lv_scr_act() == sourcesSettingsScreen ||
-      lv_scr_act() == externalSettingsScreen || lv_scr_act() == displaySettingsScreen ||
-      lv_scr_act() == diagnosticsScreen ||
-      (settingsKeyboard && !lv_obj_has_flag(settingsKeyboard, LV_OBJ_FLAG_HIDDEN))) return;
-  loadPage(constrain(currentPage + direction, static_cast<int>(GENERAL),
-                     static_cast<int>(SETTINGS)));
 }
 
 void uiSetNetworkConnected(bool connected) { wifiConnected = connected; }
