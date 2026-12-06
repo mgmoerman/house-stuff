@@ -74,8 +74,8 @@ lv_obj_t *outsideTempLabel = nullptr;
 lv_obj_t *forecastLabel = nullptr;
 lv_obj_t *forecastRangeLabel = nullptr;
 lv_obj_t *usageValueLabel = nullptr;
-lv_obj_t *usageSourceLabel = nullptr;
-lv_obj_t *heatPumpValueLabel = nullptr;
+lv_obj_t *solarValueLabel = nullptr;
+lv_obj_t *homePumpStatus[HEAT_PUMP_COUNT]{};
 lv_obj_t *pumpStatus[HEAT_PUMP_COUNT]{};
 lv_obj_t *pumpValues[HEAT_PUMP_COUNT][4]{};
 lv_obj_t *weatherIconImage = nullptr;
@@ -268,7 +268,7 @@ lv_obj_t *shape(lv_obj_t *parent, int x, int y, int w, int h, lv_color_t color,
   return obj;
 }
 
-enum class ArtIcon { Home, Tree, Plug, HeatPump, Weather };
+enum class ArtIcon { Home, Tree, Plug, HeatPump, Solar, Weather };
 
 lv_obj_t *canvasIcon(lv_obj_t *parent, int x, int y, int w, int h,
                      lv_color_t background, lv_color_t foreground,
@@ -353,6 +353,24 @@ lv_obj_t *canvasIcon(lv_obj_t *parent, int x, int y, int w, int h,
     drawLine({{36, 35}, {44, 35}});
     drawLine({{11, 48}, {11, 51}});
     drawLine({{44, 48}, {44, 51}});
+  } else if (icon == ArtIcon::Solar) {
+    // A tilted panel, its support, and a small sun in the same rounded line style.
+    line.width = 2;
+    drawLine({{11, 24}, {39, 24}, {46, 43}, {4, 43}, {11, 24}});
+    drawLine({{8, 33}, {42, 33}});
+    drawLine({{20, 24}, {17, 43}});
+    drawLine({{30, 24}, {33, 43}});
+    drawLine({{25, 43}, {25, 49}});
+    drawLine({{17, 49}, {33, 49}});
+    arc.color = AMBER;
+    arc.width = 2;
+    lv_canvas_draw_arc(canvas, 34, 11, 5, 0, 360, &arc);
+    line.color = AMBER;
+    drawLine({{34, 1}, {34, 3}});
+    drawLine({{24, 11}, {26, 11}});
+    drawLine({{42, 11}, {44, 11}});
+    drawLine({{27, 4}, {29, 6}});
+    drawLine({{40, 4}, {42, 2}});
   } else {
     const int sunX = 37;
     const int sunY = 25;
@@ -533,8 +551,9 @@ lv_obj_t *makeChart(lv_obj_t *parent, int x, int y, int w, int h,
   return chart;
 }
 
-enum class HistoryView { Pump, Temperature, Energy };
+enum class HistoryView { Pump, Temperature, Energy, Solar };
 HistoryView historyView = HistoryView::Pump;
+int historyBackPage = HEAT_PUMPS;
 int historyPump = 0;
 int historyPeriod = 1;
 
@@ -542,6 +561,8 @@ void showHistory(HistoryView view, bool animate = true);
 
 void openTemperatureHistory(lv_event_t *) { showHistory(HistoryView::Temperature); }
 void openEnergyHistory(lv_event_t *) { showHistory(HistoryView::Energy); }
+void openSolarHistory(lv_event_t *) { showHistory(HistoryView::Solar); }
+void historyEvent(lv_event_t *event);
 
 
 #ifdef PANEL_MATTER_LIGHTING
@@ -575,12 +596,12 @@ void buildHomeRoomButtons(lv_obj_t *screen) {
   shape(screen, 0, 215, 320, 154, ESPRESSO, 0);
   const char *titles[] = {"Woonkamer", "Kantoor"};
   for (int i = 0; i < 2; ++i) {
-    auto *button = card(screen, BROWN, 8, 220 + i * 74, 304, 68);
+    auto *button = card(screen, BROWN, 8, 220 + i * 74, 150, 68);
     auto *icon = label(button, LV_SYMBOL_POWER, &lv_font_montserrat_18, AMBER);
-    lv_obj_set_pos(icon, 14, 23);
-    lv_obj_set_pos(label(button, titles[i], &lv_font_montserrat_18, CREAM), 44, 22);
+    lv_obj_set_pos(icon, 12, 12);
+    lv_obj_set_pos(label(button, titles[i], &lv_font_montserrat_14, CREAM), 39, 13);
     auto *state = label(button, "Geen lampen", &lv_font_montserrat_14, SAND);
-    lv_obj_align(state, LV_ALIGN_RIGHT_MID, -16, 0);
+    lv_obj_set_pos(state, 39, 38);
     lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE);
 #ifdef PANEL_MATTER_LIGHTING
     auto &entry = roomButtons[i];
@@ -652,9 +673,7 @@ lv_obj_t *buildGeneral() {
 
   buildHomeRoomButtons(screen);
 
-  usageSourceLabel = label(screen, "WP", &lv_font_montserrat_14, SAND);
-  lv_obj_set_pos(usageSourceLabel, 128, 385);
-  lv_obj_add_flag(usageSourceLabel, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_pos(label(screen, "WP", &lv_font_montserrat_14, SAND), 128, 385);
   usageValueLabel = label(screen, "-- kW", &lv_font_montserrat_24, CREAM);
   lv_obj_set_pos(usageValueLabel, 64, 410);
   lv_obj_set_width(usageValueLabel, 80);
@@ -668,19 +687,37 @@ lv_obj_t *buildGeneral() {
   lv_obj_set_style_pad_all(usageHotspot, 0, 0);
   lv_obj_add_flag(usageHotspot, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(usageHotspot, openEnergyHistory, LV_EVENT_CLICKED, nullptr);
-  heatPumpValueLabel = label(screen, "-- actief", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(heatPumpValueLabel, 219, 415);
-  lv_obj_set_width(heatPumpValueLabel, 80);
-  lv_label_set_long_mode(heatPumpValueLabel, LV_LABEL_LONG_CLIP);
+  const char *pumpNames[] = {"Woonkamer", "Overige ruimtes"};
+  for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
+    auto *pumpCard = card(screen, TERRACOTTA, 162, 220 + i * 74, 150, 68);
+    lv_obj_set_pos(label(pumpCard, pumpNames[i], &lv_font_montserrat_14, CREAM), 12, 8);
+    auto *icon = canvasIcon(pumpCard, 9, 29, 56, 55, TERRACOTTA, CREAM, ArtIcon::HeatPump);
+    if (icon) {
+      lv_img_set_pivot(icon, 0, 0);
+      lv_img_set_zoom(icon, 161);
+      lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    }
+    homePumpStatus[i] = label(pumpCard, "Geen data", &lv_font_montserrat_14, CREAM);
+    lv_obj_set_pos(homePumpStatus[i], 52, 39);
+    lv_obj_add_flag(pumpCard, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(pumpCard, historyEvent, LV_EVENT_CLICKED,
+                        reinterpret_cast<void *>(static_cast<intptr_t>(i)));
+  }
 
-  lv_obj_t *hpHotspot = lv_obj_create(screen);
-  lv_obj_set_pos(hpHotspot, 162, 372);
-  lv_obj_set_size(hpHotspot, 151, 74);
-  lv_obj_set_style_bg_opa(hpHotspot, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(hpHotspot, 0, 0);
-  lv_obj_set_style_shadow_width(hpHotspot, 0, 0);
-  lv_obj_set_style_pad_all(hpHotspot, 0, 0);
-  makePageHotspot(hpHotspot, HEAT_PUMPS);
+  shape(screen, 160, 370, 160, 78, ESPRESSO);
+  auto *solar = card(screen, BROWN, 162, 372, 150, 74);
+  auto *solarIcon = canvasIcon(solar, 9, 25, 50, 53, BROWN, CREAM, ArtIcon::Solar);
+  if (solarIcon) {
+    lv_img_set_pivot(solarIcon, 0, 0);
+    lv_img_set_zoom(solarIcon, 213);
+    lv_obj_clear_flag(solarIcon, LV_OBJ_FLAG_CLICKABLE);
+  }
+  shape(solar, 60, 31, 1, 33, SAND, 1);
+  lv_obj_set_pos(label(solar, "Zonnepanelen", &lv_font_montserrat_14, CREAM), 11, 8);
+  solarValueLabel = label(solar, "-- kW", &lv_font_montserrat_18, CREAM);
+  lv_obj_set_pos(solarValueLabel, 69, 38);
+  lv_obj_add_flag(solar, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(solar, openSolarHistory, LV_EVENT_CLICKED, nullptr);
 
   addDots(screen, GENERAL);
   return screen;
@@ -1194,7 +1231,7 @@ lv_obj_t *buildHeatPumps() {
 }
 
 void backFromHistory(lv_event_t *) {
-  loadPage(historyView == HistoryView::Pump ? HEAT_PUMPS : GENERAL);
+  loadPage(historyBackPage);
 }
 
 constexpr const char *historyRanges[HISTORY_PERIODS] = {"3u", "24u", "7d", "30d"};
@@ -1215,8 +1252,10 @@ void updateHistory() {
   const auto &snapshot = lastDashboardSnapshot;
   const bool pump = historyView == HistoryView::Pump;
   const bool energy = historyView == HistoryView::Energy;
+  const bool solar = historyView == HistoryView::Solar;
+  const bool power = energy || solar;
   const bool longEnergy = energy && historyPeriod >= 2;
-  const char *unit = energy ? (longEnergy ? "kWh" : "kW") : "°C";
+  const char *unit = power ? (longEnergy ? "kWh" : "kW") : "°C";
   const float *primary = snapshot.insideHistory[historyPeriod];
   const float *secondary = snapshot.outsideHistory[historyPeriod];
   const char *title = "Temperatuur";
@@ -1229,11 +1268,11 @@ void updateHistory() {
     title = historyPump == 0 ? "Woonkamer" : "Overige ruimtes";
     firstLabel = "Aanvoer";
     secondLabel = "Retour";
-  } else if (energy) {
-    primary = snapshot.energyHistory[historyPeriod];
+  } else if (power) {
+    primary = solar ? snapshot.solarHistory[historyPeriod] : snapshot.energyHistory[historyPeriod];
     secondary = nullptr;
-    title = "Verbruik";
-    firstLabel = snapshot.pumpEnergyHistory[historyPeriod] ? "Warmtepompen" : "Verbruik";
+    title = solar ? "Zonnepanelen" : "Verbruik";
+    firstLabel = solar ? "Opwekvermogen" : "Warmtepompen";
     secondLabel = "";
   }
 
@@ -1262,7 +1301,7 @@ void updateHistory() {
   }
 
   const bool hasPoints = isfinite(low);
-  const float interval = energy ? (high <= 4 ? 1 : 5) : 5;
+  const float interval = power ? (high <= 4 ? 1 : 5) : 5;
   const float bottom = hasPoints ? interval * floorf((pump ? low : fminf(low, 0)) / interval) : 0;
   const float step = hasPoints ? fmaxf(interval, interval * ceilf((high - bottom) / (2 * interval))) : interval;
   const float top = bottom + 2 * step;
@@ -1291,11 +1330,12 @@ void updateHistory() {
     const char *status = !isfinite(reading.watts) ? "Geen data" :
                          reading.active() ? "Actief" : "Stand-by";
     snprintf(stats, sizeof(stats), "%s   ΔT %s   %s", power, delta, status);
-  } else if (energy && hasPoints) {
-    const char *summary = longEnergy ? "Totaal" : "Laatste";
-    if (snapshot.pumpEnergyHistory[historyPeriod]) summary = longEnergy ? "WP ca." : "WP laatste";
+  } else if (power && hasPoints) {
+    const char *summary = solar ? "Laatste" : (longEnergy ? "WP ca." : "WP laatste");
     snprintf(stats, sizeof(stats), "%s %.2f %s", summary, longEnergy ? total : latest, unit);
-  } else if (!energy && (snapshot.insideValid || snapshot.outsideValid)) {
+  } else if (solar && settings().charts[CHART_SOLAR].measurement.isEmpty()) {
+    snprintf(stats, sizeof(stats), "Stel bron in bij Bronnen");
+  } else if (!power && (snapshot.insideValid || snapshot.outsideValid)) {
     char inside[24] = "-- °C";
     char outside[24] = "-- °C";
     if (snapshot.insideValid) snprintf(inside, sizeof(inside), "%.1f °C", snapshot.inside);
@@ -1308,6 +1348,8 @@ void updateHistory() {
 void showHistory(HistoryView view, bool animate) {
   if (historyView != view) historyPeriod = 1;
   historyView = view;
+  historyBackPage = view == HistoryView::Pump && (!animate || currentPage == HEAT_PUMPS)
+      ? HEAT_PUMPS : GENERAL;
   updateHistory();
   if (animate) lv_scr_load_anim(historyScreen, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0, false);
   else lv_scr_load(historyScreen);
@@ -1824,7 +1866,7 @@ lv_obj_t *buildSourceSettings() {
   lv_obj_set_pos(chartDropdown, 8, 328);
   lv_obj_set_size(chartDropdown, 276, 38);
   lv_dropdown_set_options(chartDropdown,
-      "Algemeen 24 uur\nWoonkamer warmtepomp\nOverige ruimtes\nHistorische warmtepomp\nVerbruikshistorie");
+      "Temperatuur algemeen\nWoonkamer warmtepomp\nOverige ruimtes\nHistorische warmtepomp\nHuisverbruik (later)\nZonnepanelen");
   lv_obj_set_style_bg_color(chartDropdown, TERRACOTTA, 0);
   lv_obj_set_style_text_color(chartDropdown, CREAM, 0);
   lv_obj_add_event_cb(chartDropdown, chartSelectionChanged, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -2002,14 +2044,12 @@ void uiSetLivingRoomTemperature(float celsius, bool valid) {
 }
 
 void updateHeatPumpReadings(const DashboardSnapshot &snapshot) {
-  int active = 0;
-  int known = 0;
   for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
     const auto &pump = snapshot.heatPumps[i];
     const bool powerKnown = isfinite(pump.watts);
-    if (powerKnown) ++known;
-    if (pump.active()) ++active;
-    lv_label_set_text(pumpStatus[i], powerKnown ? (pump.active() ? "Actief" : "Stand-by") : "Geen data");
+    const char *status = powerKnown ? (pump.active() ? "Actief" : "Stand-by") : "Geen data";
+    lv_label_set_text(pumpStatus[i], status);
+    lv_label_set_text(homePumpStatus[i], status);
 
     const float values[] = {pump.supply, pump.returnTemperature, pump.delta, pump.watts / 1000.0F};
     for (int j = 0; j < 4; ++j) {
@@ -2019,9 +2059,7 @@ void updateHeatPumpReadings(const DashboardSnapshot &snapshot) {
       setResponsiveText(pumpValues[i][j], text, 119, &lv_font_montserrat_24, &lv_font_montserrat_18, 8);
     }
   }
-  char text[20] = "-- actief";
-  if (active || known == HEAT_PUMP_COUNT) snprintf(text, sizeof(text), "%d actief", active);
-  setResponsiveText(heatPumpValueLabel, text, 80, &lv_font_montserrat_18, &lv_font_montserrat_14, 10);
+
 }
 
 void uiSetDashboardData(const DashboardSnapshot &snapshot) {
@@ -2037,26 +2075,20 @@ void uiSetDashboardData(const DashboardSnapshot &snapshot) {
   if (!snapshot.insideValid && !sensorValid && insideTempLabel) {
     lv_label_set_text(insideTempLabel, "--,- C");
   }
-  if (usageValueLabel) {
-    char power[24];
-    float watts = 0;
-    bool pumpPowerValid = false;
-    for (const auto &pump : snapshot.heatPumps) {
-      if (!isfinite(pump.watts)) continue;
-      watts += pump.watts;
-      pumpPowerValid = true;
-    }
-    const bool showPumpPower = !snapshot.powerValid && pumpPowerValid;
-    if (showPumpPower) lv_obj_clear_flag(usageSourceLabel, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(usageSourceLabel, LV_OBJ_FLAG_HIDDEN);
-    if (snapshot.powerValid || showPumpPower)
-      snprintf(power, sizeof(power), "%.2f kW",
-               showPumpPower ? watts / 1000 : snapshot.powerNow);
-    else
-      snprintf(power, sizeof(power), "-- kW");
-    setResponsiveText(usageValueLabel, power, 80, &lv_font_montserrat_24,
-                      &lv_font_montserrat_18, 7);
+  float watts = 0;
+  bool pumpPowerValid = false;
+  for (const auto &pump : snapshot.heatPumps) {
+    if (!isfinite(pump.watts)) continue;
+    watts += pump.watts;
+    pumpPowerValid = true;
   }
+  char power[24] = "-- kW";
+  if (pumpPowerValid) snprintf(power, sizeof(power), "%.2f kW", watts / 1000);
+  setResponsiveText(usageValueLabel, power, 80, &lv_font_montserrat_24, &lv_font_montserrat_18, 7);
+
+  char solarPower[24] = "-- kW";
+  if (isfinite(snapshot.solarNow)) snprintf(solarPower, sizeof(solarPower), "%.2f kW", snapshot.solarNow);
+  setResponsiveText(solarValueLabel, solarPower, 75, &lv_font_montserrat_18, &lv_font_montserrat_14, 8);
   if (snapshot.outsideValid && outsideTempLabel) {
     char text[20];
     snprintf(text, sizeof(text), "%.1f C", snapshot.outside);
@@ -2087,7 +2119,7 @@ void uiSetVisualTestCase(int testCase) {
   if (testCase < 0) {
     visualTestUntil = 0;
     if (usageValueLabel) lv_label_set_text(usageValueLabel, "-- kW");
-    if (heatPumpValueLabel) lv_label_set_text(heatPumpValueLabel, "-- actief");
+    lv_label_set_text(solarValueLabel, "-- kW");
     if (haveDashboardSnapshot) uiSetDashboardData(lastDashboardSnapshot);
     return;
   }
@@ -2097,21 +2129,21 @@ void uiSetVisualTestCase(int testCase) {
   const char *forecast = "Bewolkt";
   const char *range = "Max 6  Min 4";
   const char *power = "1.24 kW";
-  const char *heatPumps = "1 actief";
+  const char *solar = "2.75 kW";
   if (testCase == 1) {
     inside = "-18.7 C";
     outside = "48.9 C";
     forecast = "Zware regenbuien";
     range = "Max 38  Min -12";
     power = "99.99 kW";
-    heatPumps = "2 actief";
+    solar = "99.99 kW";
   } else if (testCase == 2) {
     inside = "--,- C";
     outside = "--,- C";
     forecast = "Niet beschikbaar";
     range = "";
     power = "-- kW";
-    heatPumps = "-- actief";
+    solar = "-- kW";
   }
   setResponsiveText(insideTempLabel, inside, 82, &lv_font_montserrat_24,
                     &lv_font_montserrat_18, 7);
@@ -2123,8 +2155,8 @@ void uiSetVisualTestCase(int testCase) {
   lv_label_set_text(forecastRangeLabel, range);
   setResponsiveText(usageValueLabel, power, 80, &lv_font_montserrat_24,
                     &lv_font_montserrat_18, 7);
-  setResponsiveText(heatPumpValueLabel, heatPumps, 80, &lv_font_montserrat_18,
-                    &lv_font_montserrat_14, 10);
+  setResponsiveText(solarValueLabel, solar, 75, &lv_font_montserrat_18,
+                    &lv_font_montserrat_14, 8);
 }
 
 void uiShowPageForTest(int page) {
@@ -2163,15 +2195,23 @@ void uiPrintStateForTest(Print &output) {
 
   if (screen == historyScreen) {
     name = historyView == HistoryView::Pump ? "pump-history" :
-           historyView == HistoryView::Energy ? "energy-history" : "temperature-history";
+           historyView == HistoryView::Energy ? "energy-history" :
+           historyView == HistoryView::Solar ? "solar-history" : "temperature-history";
   }
   unsigned temperatureRanges = 0;
   unsigned energyRanges = 0;
   unsigned pumpRanges = 0;
+  unsigned solarRanges = 0;
   if (haveDashboardSnapshot) {
     for (int period = 0; period < HISTORY_PERIODS; ++period) {
       if (lastDashboardSnapshot.energyPeriodValid[period]) energyRanges |= 1U << period;
       if (lastDashboardSnapshot.periodValid[period]) temperatureRanges |= 1U << period;
+      for (float sample : lastDashboardSnapshot.solarHistory[period]) {
+        if (isfinite(sample)) {
+          solarRanges |= 1U << period;
+          break;
+        }
+      }
       const auto &history = lastDashboardSnapshot.pumpHistory[historyPump][period];
       for (int slot = 0; slot < HISTORY_POINTS; ++slot) {
         if (isfinite(history.supply[slot]) || isfinite(history.returnTemperature[slot]))
@@ -2179,7 +2219,7 @@ void uiPrintStateForTest(Print &output) {
       }
     }
   }
-  output.printf("PANEL STATE %s %d %d %u %u %u %d\n", name, historyPump, historyPeriod,
-                energyRanges, pumpRanges, temperatureRanges, haveDashboardSnapshot);
+  output.printf("PANEL STATE %s %d %d %u %u %u %u %d\n", name, historyPump, historyPeriod,
+                energyRanges, pumpRanges, temperatureRanges, solarRanges, haveDashboardSnapshot);
 }
 #endif

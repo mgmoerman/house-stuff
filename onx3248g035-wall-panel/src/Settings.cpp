@@ -55,14 +55,14 @@ void settingsBegin() {
 
   const char *defaultBucket[CHART_COUNT] = {
       "home", "heatpump_woonkamer", "heatpump_overige_ruimtes", "heatpump_woonkamer",
-      "energy"};
+      "energy", "home"};
   const char *defaultMeasurement[CHART_COUNT] = {
       "temperature", "heatpump_telemetry", "heatpump_telemetry", "heatpump_telemetry",
-      "power"};
+      "power", "power"};
   const char *defaultField[CHART_COUNT] = {
-      "value", "supply_c", "supply_c", "supply_c", "power_kw"};
+      "value", "supply_c", "supply_c", "supply_c", "power_kw", "value"};
   const char *defaultLocation[CHART_COUNT] = {
-      "woonkamer", "woonkamer", "overige_ruimtes", "woonkamer", ""};
+      "woonkamer", "woonkamer", "overige_ruimtes", "woonkamer", "", "growatt-8kw"};
   for (int i = 0; i < CHART_COUNT; ++i) {
     char key[12];
     snprintf(key, sizeof(key), "c%d_bucket", i);

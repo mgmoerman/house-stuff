@@ -16,16 +16,22 @@ The heat-pump overview reads the latest supply (`-ta`), return (`-tr`),
 and delta (`-dt`) temperatures plus individual power in the configured
 InfluxDB bucket. The `6kw` sensors feed **Woonkamer** and the `9kw` sensors
 feed **Overige ruimtes**. The Home count treats a pump above 300 W as active.
-Readings older than five minutes are unavailable. If the configured home power
-source is unavailable, the Home card shows the sum of available heat-pump
-power readings and marks it `WP`. Tap either heat pump for supply and return
-history. The indoor temperature, Verbruik and heat-pump history screens share
+Readings older than five minutes are unavailable. Tap either heat pump for
+supply and return history. The indoor temperature, Verbruik and heat-pump history screens share
 the same tabs for 3 hours, 24 hours, 7 days and 30 days. The indoor temperature
 screen compares the living-room and outdoor readings.
-The Verbruik history also falls back to heat-pump meter readings when the
-configured energy series is unavailable. The 3-hour and 24-hour plots use kW.
-Longer ranges show estimated kWh from observed minute-average power readings.
-The `WP ca.` label identifies the estimate, and gaps mark time without readings.
+Home shows separate Woonkamer and Overige ruimtes heat-pump cards. Tapping
+either card opens that pump's history. The Verbruik WP card and history show
+heat-pump consumption. The 3-hour and 24-hour plots use kW. Longer ranges
+show estimated kWh from observed minute-average power readings. The
+`WP ca.` label identifies the estimate, and gaps mark time without readings.
+
+Zonnepanelen defaults to the Growatt production meter in InfluxDB
+(`home`, `power`, `value`, sensor `growatt-8kw`). Change the source in
+**Instellingen → Bronnen → Zonnepanelen**. The configured field must contain
+numeric power readings in watts. An empty bucket uses the panel's default
+InfluxDB bucket. The Home card displays the latest reading from the last
+15 minutes in kW, and the four history tabs plot average production in kW.
 
 
 ## Configure locally
@@ -108,13 +114,13 @@ Use a Python environment with `pyserial` installed.
 
 ```bash
 ./scripts/build-matter-panels.sh
-python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data
+python3 scripts/check-panel.py /dev/cu.usbmodem2101 --live-data --solar-data
 ```
 
 The suite walks the primary pages in both directions through the navigation
 handler, then uses touch injection to check Home shortcuts, history ranges,
 settings sections and back buttons. With `--live-data`, it also requires
-InfluxDB coverage for each temperature, energy and heat-pump range. Provisioned panels
+InfluxDB coverage for each temperature, energy and heat-pump range. Use `--solar-data` to also require readings in all four solar ranges. Provisioned panels
 need Wi-Fi and live sources for that check. Run without the flag to check
 navigation on a bench unit with no data.
 

@@ -2,6 +2,9 @@
 
 ## 2026-12-06
 
+- Arrange the Home lighting and individual heat-pump controls in two columns. Show heat-pump usage and solar production on the bottom row.
+- Add a solar icon, configurable InfluxDB source, and four solar history tabs.
+
 - Give Verbruik, indoor temperature and heat-pump history a shared warm brown layout and four tabs for 3 hours, 24 hours, 7 days and 30 days.
 
 - Plot supply and return history for both heat pumps. Use a five-minute freshness window when counting active pumps.
