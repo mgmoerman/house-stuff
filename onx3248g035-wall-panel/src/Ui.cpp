@@ -1,4 +1,5 @@
 #include "Ui.h"
+#include "DashboardLayout.h"
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -24,6 +25,7 @@ LV_FONT_DECLARE(panel_glyphs_18)
 }
 
 namespace {
+namespace layout = DashboardLayout;
 
 const lv_font_t *panelFont(const lv_font_t *font) {
   static const lv_font_t small = [] {
@@ -577,15 +579,15 @@ void updateHomeRoomButtons() {
 #endif
 
 void buildHomeRoomButtons(lv_obj_t *screen) {
-  shape(screen, 0, 215, 320, 154, ESPRESSO, 0);
   const char *titles[] = {"Woonkamer", "Kantoor"};
   for (int i = 0; i < 2; ++i) {
-    auto *button = card(screen, BROWN, 8, 220 + i * 74, 150, 68);
+    auto *button = card(screen, BROWN, layout::left, layout::homeRoomsY + i * (layout::homeRoomsHeight + layout::gap),
+                        layout::column, layout::homeRoomsHeight);
     auto *icon = label(button, LV_SYMBOL_POWER, &lv_font_montserrat_18, AMBER);
-    lv_obj_set_pos(icon, 12, 12);
-    lv_obj_set_pos(label(button, titles[i], &lv_font_montserrat_14, CREAM), 39, 13);
+    lv_obj_set_pos(icon, 12, 15);
+    lv_obj_set_pos(label(button, titles[i], &lv_font_montserrat_14, CREAM), 39, 16);
     auto *state = label(button, "Geen lampen", &lv_font_montserrat_14, SAND);
-    lv_obj_set_pos(state, 39, 38);
+    lv_obj_set_pos(state, 39, 41);
     lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE);
 #ifdef PANEL_MATTER_LIGHTING
     auto &entry = roomButtons[i];
@@ -624,8 +626,8 @@ lv_obj_t *buildGeneral() {
   lv_label_set_long_mode(outsideTempLabel, LV_LABEL_LONG_CLIP);
   for (int i = 0; i < 2; ++i) {
     lv_obj_t *temperatureHotspot = lv_obj_create(screen);
-    lv_obj_set_pos(temperatureHotspot, i == 0 ? 7 : 162, 65);
-    lv_obj_set_size(temperatureHotspot, 151, 66);
+    lv_obj_set_pos(temperatureHotspot, i == 0 ? layout::left : layout::right, layout::homeTemperatureY);
+    lv_obj_set_size(temperatureHotspot, layout::column, layout::homeTemperatureHeight);
     lv_obj_set_style_bg_opa(temperatureHotspot, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(temperatureHotspot, 0, 0);
     lv_obj_set_style_shadow_width(temperatureHotspot, 0, 0);
@@ -644,25 +646,25 @@ lv_obj_t *buildGeneral() {
   // The source artwork is 120x72. Render it at roughly 90% so the icon has
   // the same visual breathing room as the original mock-up.
   lv_img_set_zoom(weatherIconImage, 230);
-  lv_obj_set_pos(weatherIconImage, 18, 141);
+  lv_obj_set_pos(weatherIconImage, 18, layout::homeWeatherY + 5);
 
   forecastLabel = label(screen, "Weer laden...", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(forecastLabel, 156, 166);
+  lv_obj_set_pos(forecastLabel, 156, layout::homeWeatherY + 30);
   lv_obj_set_width(forecastLabel, 142);
   lv_label_set_long_mode(forecastLabel, LV_LABEL_LONG_CLIP);
   forecastRangeLabel = label(screen, "", &lv_font_montserrat_14, CREAM);
-  lv_obj_set_pos(forecastRangeLabel, 156, 189);
+  lv_obj_set_pos(forecastRangeLabel, 156, layout::homeWeatherY + 53);
 
   buildHomeRoomButtons(screen);
 
-  lv_obj_set_pos(label(screen, "WP", &lv_font_montserrat_14, SAND), 128, 385);
+  lv_obj_set_pos(label(screen, "WP", &lv_font_montserrat_14, SAND), 127, layout::homePowerY + 14);
   usageValueLabel = label(screen, "-- kW", &lv_font_montserrat_24, CREAM);
-  lv_obj_set_pos(usageValueLabel, 64, 410);
+  lv_obj_set_pos(usageValueLabel, 64, layout::homePowerY + 40);
   lv_obj_set_width(usageValueLabel, 80);
   lv_label_set_long_mode(usageValueLabel, LV_LABEL_LONG_CLIP);
   lv_obj_t *usageHotspot = lv_obj_create(screen);
-  lv_obj_set_pos(usageHotspot, 7, 372);
-  lv_obj_set_size(usageHotspot, 151, 74);
+  lv_obj_set_pos(usageHotspot, layout::left, layout::homePowerY);
+  lv_obj_set_size(usageHotspot, layout::column, layout::homePowerHeight);
   lv_obj_set_style_bg_opa(usageHotspot, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(usageHotspot, 0, 0);
   lv_obj_set_style_shadow_width(usageHotspot, 0, 0);
@@ -671,33 +673,33 @@ lv_obj_t *buildGeneral() {
   lv_obj_add_event_cb(usageHotspot, openEnergyHistory, LV_EVENT_CLICKED, nullptr);
   const char *pumpNames[] = {"Woonkamer", "Overige ruimtes"};
   for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
-    auto *pumpCard = card(screen, TERRACOTTA, 162, 220 + i * 74, 150, 68);
-    lv_obj_set_pos(label(pumpCard, pumpNames[i], &lv_font_montserrat_14, CREAM), 12, 8);
-    auto *icon = canvasIcon(pumpCard, 9, 29, 56, 55, TERRACOTTA, CREAM, ArtIcon::HeatPump);
+    auto *pumpCard = card(screen, TERRACOTTA, layout::right, layout::homeRoomsY + i * (layout::homeRoomsHeight + layout::gap),
+                          layout::column, layout::homeRoomsHeight);
+    lv_obj_set_pos(label(pumpCard, pumpNames[i], &lv_font_montserrat_14, CREAM), 12, 11);
+    auto *icon = canvasIcon(pumpCard, 9, 32, 56, 55, TERRACOTTA, CREAM, ArtIcon::HeatPump);
     if (icon) {
       lv_img_set_pivot(icon, 0, 0);
       lv_img_set_zoom(icon, 161);
       lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
     }
     homePumpStatus[i] = label(pumpCard, "Geen data", &lv_font_montserrat_14, CREAM);
-    lv_obj_set_pos(homePumpStatus[i], 52, 39);
+    lv_obj_set_pos(homePumpStatus[i], 52, 42);
     lv_obj_add_flag(pumpCard, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(pumpCard, historyEvent, LV_EVENT_CLICKED,
                         reinterpret_cast<void *>(static_cast<intptr_t>(i)));
   }
 
-  shape(screen, 160, 370, 160, 78, ESPRESSO);
-  auto *solar = card(screen, BROWN, 162, 372, 150, 74);
-  auto *solarIcon = canvasIcon(solar, 9, 25, 50, 53, BROWN, CREAM, ArtIcon::Solar);
+  auto *solar = card(screen, BROWN, layout::right, layout::homePowerY, layout::column, layout::homePowerHeight);
+  auto *solarIcon = canvasIcon(solar, 9, 28, 50, 53, BROWN, CREAM, ArtIcon::Solar);
   if (solarIcon) {
     lv_img_set_pivot(solarIcon, 0, 0);
     lv_img_set_zoom(solarIcon, 213);
     lv_obj_clear_flag(solarIcon, LV_OBJ_FLAG_CLICKABLE);
   }
-  shape(solar, 60, 31, 1, 33, SAND, 1);
-  lv_obj_set_pos(label(solar, "Zonnepanelen", &lv_font_montserrat_14, CREAM), 11, 8);
+  shape(solar, 60, 34, 1, 33, SAND, 1);
+  lv_obj_set_pos(label(solar, "Zonnepanelen", &lv_font_montserrat_14, CREAM), 11, 10);
   solarValueLabel = label(solar, "-- kW", &lv_font_montserrat_18, CREAM);
-  lv_obj_set_pos(solarValueLabel, 69, 38);
+  lv_obj_set_pos(solarValueLabel, 69, 40);
   lv_obj_add_flag(solar, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(solar, openSolarHistory, LV_EVENT_CLICKED, nullptr);
 
@@ -916,7 +918,8 @@ void updateLightTiles() {
   for (size_t i = 0; i < count; ++i) {
     auto &light = displayedLights[i];
     auto *tile = card(lightList, light.on ? TERRACOTTA : OLIVE,
-                      7 + (i % 2) * 157, 5 + (i / 2) * 101, 149, 94);
+                      i % 2 == 0 ? layout::left : layout::right,
+                      (i / 2) * (94 + layout::gap), layout::column, 94);
     auto *name = label(tile, light.name, &lv_font_montserrat_14, CREAM);
     lv_obj_set_pos(name, 10, 10);
     lv_obj_set_width(name, 129);
@@ -946,12 +949,16 @@ lv_obj_t *buildLighting() {
 #ifdef PANEL_MATTER_LIGHTING
   lightList = lv_obj_create(screen);
   lv_obj_remove_style_all(lightList);
-  lv_obj_set_pos(lightList, 0, 48);
-  lv_obj_set_size(lightList, 320, 252);
+  constexpr int controlHeight = 46;
+  constexpr int lastControlsY = layout::bottom - controlHeight;
+  constexpr int firstControlsY = lastControlsY - layout::gap - controlHeight;
+  constexpr int sliderY = firstControlsY - 30;
+  lv_obj_set_pos(lightList, 0, layout::top);
+  lv_obj_set_size(lightList, 320, sliderY - layout::gap - layout::top);
   lv_obj_set_scroll_dir(lightList, LV_DIR_VER);
-  lv_obj_set_pos(label(screen, "Wit", &lv_font_montserrat_14, SAND), 12, 322);
-  lv_obj_set_pos(label(screen, "Warm", &lv_font_montserrat_14, SAND), 263, 322);
-  allWarmthSlider = lightSlider(screen, 55, 324, 196, 0, [](lv_event_t *event) {
+  lv_obj_set_pos(label(screen, "Wit", &lv_font_montserrat_14, SAND), 12, sliderY);
+  lv_obj_set_pos(label(screen, "Warm", &lv_font_montserrat_14, SAND), 263, sliderY);
+  allWarmthSlider = lightSlider(screen, 55, sliderY + 2, 196, 0, [](lv_event_t *event) {
     const int warmth = lv_slider_get_value(lv_event_get_target(event));
     lightingTemperatureAll(warmth);
     eveningLights = false;
@@ -964,11 +971,11 @@ lv_obj_t *buildLighting() {
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
   }, LV_EVENT_PRESSED, nullptr);
-  lightButton(screen, 7, 358, 149, 42, "Alles aan", TERRACOTTA,
+  lightButton(screen, layout::left, firstControlsY, layout::column, controlHeight, "Alles aan", TERRACOTTA,
               [](lv_event_t *) { lightingAll(true); });
-  lightButton(screen, 164, 358, 149, 42, "Alles uit", OLIVE,
+  lightButton(screen, layout::right, firstControlsY, layout::column, controlHeight, "Alles uit", OLIVE,
               [](lv_event_t *) { lightingAll(false); });
-  eveningButton = lightButton(screen, 7, 406, 149, 42, "Avondmodus: uit", BROWN,
+  eveningButton = lightButton(screen, layout::left, lastControlsY, layout::column, controlHeight, "Avondmodus: uit", BROWN,
               [](lv_event_t *event) {
     eveningLights = !eveningLights;
     lightingWarmth(eveningLights);
@@ -976,7 +983,7 @@ lv_obj_t *buildLighting() {
     lv_label_set_text(lv_obj_get_child(lv_event_get_target(event), 0),
                       eveningLights ? "Avondmodus: aan" : "Avondmodus: uit");
   });
-  lightButton(screen, 164, 406, 149, 42, "Opnieuw zoeken", BROWN,
+  lightButton(screen, layout::right, lastControlsY, layout::column, controlHeight, "Opnieuw zoeken", BROWN,
               [](lv_event_t *) { lightingRefresh(); });
 #else
   lv_obj_t *background = lv_img_create(screen);
@@ -1075,7 +1082,10 @@ lv_obj_t *buildWeather() {
   auto *screen = lv_obj_create(nullptr);
   screenBase(screen);
   addTopLevelHeader(screen, WEATHER, "Weer in Elburg");
-  auto *today = card(screen, BROWN, 8, 49, 304, 178);
+  constexpr int todayHeight = 178;
+  constexpr int outlookHeadingY = layout::top + todayHeight + layout::gap;
+  constexpr int outlookY = outlookHeadingY + 28;
+  auto *today = card(screen, BROWN, layout::left, layout::top, layout::width, todayHeight);
   weatherNowIcon = forecastIcon(today, 9, 14, 108);
   weatherNowTemperature = weatherLabel(today, "--", 62, 16, 75, &lv_font_montserrat_32, CREAM);
   weatherNowCondition = weatherLabel(today, "Weer laden...", 137, 13, 156, &lv_font_montserrat_18, CREAM);
@@ -1092,10 +1102,10 @@ lv_obj_t *buildWeather() {
     row.rain = weatherLabel(today, "--", x, 156, 48, &lv_font_montserrat_14, AMBER, LV_TEXT_ALIGN_CENTER);
   }
 
-  weatherLabel(screen, "Komende dagen", 16, 234, 286, &lv_font_montserrat_18, CREAM);
-  auto *days = card(screen, OLIVE, 8, 260, 304, 187);
+  weatherLabel(screen, "Komende dagen", 16, outlookHeadingY, 286, &lv_font_montserrat_18, CREAM);
+  auto *days = card(screen, OLIVE, layout::left, outlookY, layout::width, layout::bottom - outlookY);
   for (int i = 0; i < WEATHER_DAY_COUNT; ++i) {
-    const int y = 8 + i * 36;
+    const int y = 8 + i * 37;
     auto &row = dailyRows[i];
     row.time = weatherLabel(days, "--", 10, y + 3, 26, &lv_font_montserrat_14, CREAM);
     row.icon = forecastIcon(days, 39, y - 2, 73);
@@ -1174,14 +1184,20 @@ lv_obj_t *buildHeatPumps() {
   lv_img_set_src(background, &heatPumpsMockupAsset);
   lv_obj_set_pos(background, 0, 0);
   addTopLevelHeader(screen, HEAT_PUMPS, "Warmtepompen");
-  const int ys[] = {76, 276};
+  const int rowY[] = {layout::firstPumpY, layout::secondPumpY};
+  const int rowHeight[] = {layout::firstPumpHeight, layout::secondPumpHeight};
+  const int sourceY[] = {43, 241};
+  const int sourceHeight[] = {193, 202};
   const lv_color_t colors[] = {CREAM, DARK_TEXT};
   for (int i = 0; i < HEAT_PUMP_COUNT; ++i) {
+    const auto artworkY = [&](int y) {
+      return rowY[i] + (y - sourceY[i]) * rowHeight[i] / sourceHeight[i];
+    };
     lv_obj_t *status = label(screen, "Geen data", &lv_font_montserrat_18, colors[i]);
     pumpStatus[i] = status;
-    lv_obj_set_pos(status, 111, ys[i]);
-    const int valueY = i == 0 ? 130 : 331;
-    const int lowerY = i == 0 ? 180 : 382;
+    lv_obj_set_pos(status, 111, artworkY(i == 0 ? 76 : 276));
+    const int valueY = artworkY(i == 0 ? 130 : 331);
+    const int lowerY = artworkY(i == 0 ? 180 : 382);
     const int xs[] = {33, 180};
     for (int j = 0; j < 2; ++j) {
       lv_obj_t *top = label(screen, "-- °C", &lv_font_montserrat_24, colors[i]);
@@ -1193,8 +1209,8 @@ lv_obj_t *buildHeatPumps() {
       lv_obj_set_pos(bottom, xs[j], lowerY);
     }
     lv_obj_t *hotspot = lv_obj_create(screen);
-    lv_obj_set_pos(hotspot, 7, i == 0 ? 43 : 242);
-    lv_obj_set_size(hotspot, 306, i == 0 ? 193 : 201);
+    lv_obj_set_pos(hotspot, layout::left, rowY[i]);
+    lv_obj_set_size(hotspot, layout::width, rowHeight[i]);
     lv_obj_set_style_bg_opa(hotspot, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(hotspot, 0, 0);
     lv_obj_set_style_shadow_width(hotspot, 0, 0);
@@ -1707,9 +1723,11 @@ lv_obj_t *buildSettings() {
   addTopLevelHeader(screen, SETTINGS, "Instellingen");
   struct SectionHotspot { int x; int y; int w; int h; int section; };
   const SectionHotspot hotspots[] = {
-      {7, 61, 150, 129, 0}, {164, 61, 149, 129, 1},
-      {7, 197, 150, 129, 2}, {164, 197, 149, 129, 3},
-      {7, 333, 306, 112, 4}};
+      {layout::left, layout::settingsFirstY, layout::column, layout::settingsFirstHeight, 0},
+      {layout::right, layout::settingsFirstY, layout::column, layout::settingsFirstHeight, 1},
+      {layout::left, layout::settingsSecondY, layout::column, layout::settingsSecondHeight, 2},
+      {layout::right, layout::settingsSecondY, layout::column, layout::settingsSecondHeight, 3},
+      {layout::left, layout::settingsDiagnosticsY, layout::width, layout::settingsDiagnosticsHeight, 4}};
   for (const SectionHotspot &spot : hotspots) {
     lv_obj_t *button = lv_obj_create(screen);
     lv_obj_set_pos(button, spot.x, spot.y);

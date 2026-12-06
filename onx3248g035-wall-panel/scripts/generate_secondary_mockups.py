@@ -5,6 +5,8 @@ from pathlib import Path
 from statistics import median
 from PIL import Image, ImageDraw
 
+import dashboard_layout as layout
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / "esp32-wall-panel-mockups" / "warm-natural-portrait"
 PAGES = {
@@ -109,6 +111,20 @@ blank(images["heatHistory"], (81, 340, 305, 361), (12, 308), brown)
 blank(images["heatHistory"], (43, 408, 109, 449), (12, 105), olive)
 blank(images["heatHistory"], (150, 408, 212, 449), (112, 208), (158, 72, 43))
 blank(images["heatHistory"], (247, 393, 313, 449), (215, 307), olive)
+
+images["heatPumps"] = layout.reflow(images["heatPumps"], 43, [
+    ((7, start, 313, end), (layout.LEFT, y, layout.WIDTH, height))
+    for (start, end), (y, height) in zip(((43, 236), (241, 443)), layout.PUMP_ROWS)
+])
+settings_placements = []
+for (start, end), (y, height) in zip(((61, 190), (197, 326)), layout.SETTINGS_ROWS):
+    settings_placements.extend([
+        ((7, start, 158, end), (layout.LEFT, y, layout.COLUMN, height)),
+        ((164, start, 313, end), (layout.RIGHT, y, layout.COLUMN, height)),
+    ])
+y, height = layout.SETTINGS_ROWS[-1]
+settings_placements.append(((7, 333, 313, 445), (layout.LEFT, y, layout.WIDTH, height)))
+images["settings"] = layout.reflow(images["settings"], 61, settings_placements)
 
 PREVIEW.mkdir(parents=True, exist_ok=True)
 for name, image in images.items():

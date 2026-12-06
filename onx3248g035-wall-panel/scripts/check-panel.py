@@ -100,15 +100,15 @@ def run_panel_checks(port, require_live_data, require_solar_data):
         tap(25, 27, "home")
         tap(220, 95, "weather")
         expect("home", "page 0")
-        tap(80, 410, "energy-history")
+        tap(80, 432, "energy-history")
         check_history_tabs("energy-history", coverage_mask=3)
         tap(25, 27, "home")
 
-        tap(242, 410, "solar-history")
+        tap(242, 432, "solar-history")
         check_history_tabs("solar-history", coverage_mask=6, require_data=require_solar_data)
         tap(25, 27, "home")
 
-        for pump, y in enumerate((251, 325)):
+        for pump, y in enumerate((263, 345)):
             tap(242, y, "pump-history", pump=pump)
             tap(25, 27, "home")
         tap(292, 25, "lighting")
