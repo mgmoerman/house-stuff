@@ -51,6 +51,7 @@ struct DashboardSnapshot {
   bool outsideValid = false;
   bool periodValid[TEMPERATURE_PERIOD_COUNT] = {};
   bool energyPeriodValid[TEMPERATURE_PERIOD_COUNT] = {};
+  bool pumpEnergyHistory[TEMPERATURE_PERIOD_COUNT] = {};
   bool powerValid = false;
   bool forecastValid = false;
   float inside = NAN;

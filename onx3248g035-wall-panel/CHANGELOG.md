@@ -2,6 +2,10 @@
 
 ## 2026-12-06
 
+- Use live heat-pump meter readings for Verbruik history when the configured energy series is unavailable.
+- Add a USB regression check for page navigation, touch targets, and live history coverage.
+- Add glyphs for delta and Dutch letters with a diaeresis where the UI uses them.
+
 - Show live supply, return, delta and power for both heat pumps. Count pumps above 300 W as active and treat readings older than 15 minutes as unavailable.
 
 - Align the header controls, giving the Home power button more space beside Wi-Fi.

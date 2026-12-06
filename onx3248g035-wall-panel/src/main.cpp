@@ -39,6 +39,12 @@ void checkUsbDiagnostics() {
     } else if (!strncmp(command, "panel page ", 11) && command[12] == '\0' &&
                command[11] >= '0' && command[11] <= '7') {
       uiShowPageForTest(command[11] - '0');
+    } else if (!strcmp(command, "panel state")) {
+      uiPrintStateForTest(Serial);
+    } else if (!strcmp(command, "panel swipe left")) {
+      uiHandleSwipe(1);
+    } else if (!strcmp(command, "panel swipe right")) {
+      uiHandleSwipe(-1);
     } else if (!strncmp(command, "panel tap ", 10)) {
       int x = 0;
       int y = 0;
