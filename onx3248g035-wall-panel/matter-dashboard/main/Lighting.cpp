@@ -397,12 +397,3 @@ void lightingBrightness(const PanelLight &light, unsigned percent) {
   if (send_invoke_cluster_command(light.node, light.endpoint, 8, 0, payload) == ESP_OK)
     if (auto *cached = find(light.node, light.endpoint)) cached->level = level;
 }
-
-void lightingColor(const PanelLight &light, uint16_t x, uint16_t y) {
-  if (!ready || !light.xyColor) return;
-  esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
-  char payload[112];
-  snprintf(payload, sizeof(payload),
-           "{\"0:U16\":%u,\"1:U16\":%u,\"2:U16\":5,\"3:U8\":1,\"4:U8\":1}", x, y);
-  send_invoke_cluster_command(light.node, light.endpoint, 768, 7, payload);
-}

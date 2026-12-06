@@ -31,4 +31,3 @@ int lightingWhiteWarmth(const PanelLight &light);
 void lightingTemperatureAll(unsigned warmth);
 void lightingTemperature(const PanelLight &light, unsigned warmth);
 void lightingBrightness(const PanelLight &light, unsigned percent);
-void lightingColor(const PanelLight &light, uint16_t x, uint16_t y);

@@ -913,7 +913,7 @@ void openLightDetail(lv_event_t *event) {
   lv_obj_set_pos(heading, 60, 10);
   lv_obj_set_width(heading, 244);
   lv_label_set_long_mode(heading, LV_LABEL_LONG_WRAP);
-  auto *controls = card(lightDetailScreen, BROWN, 8, 72, 304, 315);
+  auto *controls = card(lightDetailScreen, BROWN, 8, 72, 304, 204);
   auto *brightness = label(controls, "Helderheid", &lv_font_montserrat_18, CREAM);
   lv_obj_set_pos(brightness, 16, 16);
   if (detailLight.dimmable) {
@@ -935,19 +935,6 @@ void openLightDetail(lv_event_t *event) {
     lv_obj_set_pos(label(controls, "Wit", &lv_font_montserrat_14, SAND), 16, 164);
     lv_obj_align(label(controls, "Warm", &lv_font_montserrat_14, SAND),
                  LV_ALIGN_TOP_RIGHT, -16, 164);
-  }
-  if (detailLight.xyColor) {
-    lv_obj_set_pos(label(controls, "Kleur", &lv_font_montserrat_18, CREAM), 16, 203);
-    struct Preset { const char *name; uint16_t x, y; };
-    static const Preset presets[] = {
-        {"Rood", 41680, 21626}, {"Geel", 29032, 32600}, {"Blauw", 9830, 3932}};
-    for (int i = 0; i < 3; ++i) {
-      lightButton(controls, 14 + i * 94, 243, 86, 42, presets[i].name,
-                  i == 1 ? OLIVE : TERRACOTTA, [](lv_event_t *ev) {
-        const auto *preset = static_cast<const Preset *>(lv_event_get_user_data(ev));
-        lightingColor(detailLight, preset->x, preset->y);
-      }, const_cast<Preset *>(&presets[i]));
-    }
   }
   lv_scr_load(lightDetailScreen);
 }
