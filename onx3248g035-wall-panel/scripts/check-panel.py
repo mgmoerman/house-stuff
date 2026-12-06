@@ -13,28 +13,48 @@ def run_panel_checks(port, require_live_data, require_solar_data):
 
     def read_reply(command, prefix):
         # Drop asynchronous logs and responses left over from an earlier request.
-        port.reset_input_buffer()
-        send(command)
-        deadline = time.monotonic() + 4
-        while time.monotonic() < deadline:
-            response = port.readline().decode("utf-8", errors="replace").strip()
-            if response.startswith(prefix):
-                return response[len(prefix):]
+        for _ in range(2):
+            port.reset_input_buffer()
+            send(command)
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                response = port.readline().decode("utf-8", errors="replace").strip()
+                if response.startswith(prefix):
+                    return response[len(prefix):]
+            print(f"No USB reply to {command}, polling again", flush=True)
         raise RuntimeError(f"No reply to {command}. Check USB and the installed firmware.")
 
     def read_state():
         route, *values = read_reply("state", "PANEL STATE ").split()
         return route, *map(int, values)
 
+    last_state = None
+
     def expect(route, command=None, pump=None, period=None):
+        nonlocal last_state
+
+        def matches(state):
+            return state[0] == route and (pump is None or state[1] == pump) and (
+                period is None or state[2] == period
+            )
+
         if command:
             send(command)
             time.sleep(0.65)
         state = read_state()
-        if state[0] != route or (pump is not None and state[1] != pump) or (
-            period is not None and state[2] != period
+        # A USB tap can expire during a busy frame. Retry once only when the
+        # requested route or range still differs and the UI has stayed put.
+        if (
+            command and command.startswith("tap ") and not matches(state)
+            and last_state and state[:3] == last_state[:3]
         ):
+            print(f"RETRY {command}: UI stayed on {state[0]}", flush=True)
+            send(command)
+            time.sleep(0.85)
+            state = read_state()
+        if not matches(state):
             raise RuntimeError(f"{command}: expected {route}, pump {pump}, range {period}; got {state}")
+        last_state = state
         print(f"PASS {command or 'state'} → {route}", flush=True)
         return state
 
