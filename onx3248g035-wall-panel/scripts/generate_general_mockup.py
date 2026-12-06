@@ -5,6 +5,8 @@ from pathlib import Path
 from statistics import median
 from PIL import Image, ImageFilter
 
+import dashboard_layout as layout
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / "esp32-wall-panel-mockups" / "warm-natural-portrait" / "01-general-320x480.png"
 OUTPUT_CPP = ROOT / "src" / "GeneralMockupAsset.cpp"
@@ -98,6 +100,14 @@ image.paste(card_stack, (0, 65))
 for x in range(320):
     for y in range(61, 65):
         image.putpixel((x, y), image.getpixel((x, 60)))
+
+image = layout.reflow(image, 65, [
+    ((7, 65, 158, 132), (layout.LEFT, layout.HOME_TEMPERATURE[0], layout.COLUMN, layout.HOME_TEMPERATURE[1])),
+    ((162, 65, 313, 132), (layout.RIGHT, layout.HOME_TEMPERATURE[0], layout.COLUMN, layout.HOME_TEMPERATURE[1])),
+    ((7, 136, 313, 215), (layout.LEFT, layout.HOME_WEATHER[0], layout.WIDTH, layout.HOME_WEATHER[1])),
+    ((7, 372, 158, 446), (layout.LEFT, layout.HOME_POWER[0], layout.COLUMN, layout.HOME_POWER[1])),
+])
+layout.write_firmware_layout()
 
 PREVIEW.parent.mkdir(parents=True, exist_ok=True)
 image.save(PREVIEW)

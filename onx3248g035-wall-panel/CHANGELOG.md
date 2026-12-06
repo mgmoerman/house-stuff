@@ -2,6 +2,8 @@
 
 ## 2026-12-06
 
+- Align the five main pages to a common card start and bottom inset. Use even gutters between Home rows and align app controls with their card artwork.
+
 - Move main-page navigation to arrows in the top bar and group the sleep and Wi-Fi controls beside them. Remove the bottom page indicators and swipe navigation.
 
 - Arrange the Home lighting and individual heat-pump controls in two columns. Show heat-pump usage and solar production on the bottom row.
