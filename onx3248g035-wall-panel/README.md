@@ -16,7 +16,10 @@ The heat-pump overview reads the latest supply (`-ta`), return (`-tr`),
 and delta (`-dt`) temperatures plus individual power in the configured
 InfluxDB bucket. The `6kw` sensors feed **Woonkamer** and the `9kw` sensors
 feed **Overige ruimtes**. The Home count treats a pump above 300 W as active.
-Readings older than 15 minutes are unavailable.
+Readings older than five minutes are unavailable. If the configured home power
+source is unavailable, the Home card shows the sum of available heat-pump
+power readings and marks it `WP`. Tap either heat pump for supply and return
+history over 3 hours, 24 hours, 7 days or 30 days.
 
 ## Configure locally
 

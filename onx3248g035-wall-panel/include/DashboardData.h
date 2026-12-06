@@ -36,8 +36,17 @@ struct HeatPumpReading {
   bool active() const { return isfinite(watts) && watts > HEAT_PUMP_ACTIVE_WATTS; }
 };
 
+constexpr int PUMP_HISTORY_PERIODS = 4;
+constexpr int PUMP_HISTORY_POINTS = 24;
+
+struct PumpHistory {
+  float supply[PUMP_HISTORY_POINTS];
+  float returnTemperature[PUMP_HISTORY_POINTS];
+};
+
 struct DashboardSnapshot {
   HeatPumpReading heatPumps[HEAT_PUMP_COUNT];
+  PumpHistory pumpHistory[HEAT_PUMP_COUNT][PUMP_HISTORY_PERIODS];
   bool insideValid = false;
   bool outsideValid = false;
   bool periodValid[TEMPERATURE_PERIOD_COUNT] = {};

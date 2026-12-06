@@ -92,7 +92,7 @@ void loop() {
   const float temperature = livingRoomTemperature();
   if (livingRoomTemperatureValid()) uiSetLivingRoomTemperature(temperature, true);
   uiSetNetworkConnected(networkConnected());
-  DashboardSnapshot dashboard;
+  static DashboardSnapshot dashboard;
   if (dashboardDataTake(dashboard)) uiSetDashboardData(dashboard);
   uiLoop();
 

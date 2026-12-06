@@ -212,22 +212,14 @@ bool readForecast(DashboardSnapshot &snapshot) {
   return snapshot.forecastCode >= 0 && !isnan(snapshot.forecastMax) && !isnan(snapshot.forecastMin);
 }
 
-void readHeatPumps(DashboardSnapshot &snapshot) {
-  const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
-      "  |> range(start: -15m)\n"
-      "  |> filter(fn: (r) => r._field == \"value\" and "
-      "((r._measurement == \"temperature\" and r.sensor =~ /^(6kw|9kw)-(ta|tr|dt)$/) or "
-      "(r._measurement == \"power\" and r.sensor =~ /^heatpump-(6|9)kw$/)))\n"
-      "  |> group(columns: [\"sensor\"])\n"
-      "  |> sort(columns: [\"_time\"])\n"
-      "  |> last()\n"
-      "  |> keep(columns: [\"sensor\", \"_value\"])\n"
-      "  |> group()";
+template <typename ReadValue>
+void readPumpRows(const String &flux, ReadValue readValue) {
   String csv;
   if (!influxQuery(flux, csv)) return;
 
   int sensorColumn = -1;
   int valueColumn = -1;
+  int slotColumn = -1;
   int start = 0;
   while (start < static_cast<int>(csv.length())) {
     int end = csv.indexOf('\n', start);
@@ -240,6 +232,7 @@ void readHeatPumps(DashboardSnapshot &snapshot) {
     if (headerValue >= 0) {
       valueColumn = headerValue;
       sensorColumn = csvColumn(line, "sensor");
+      slotColumn = csvColumn(line, "slot");
       continue;
     }
     if (sensorColumn < 0 || valueColumn < 0) continue;
@@ -249,6 +242,28 @@ void readHeatPumps(DashboardSnapshot &snapshot) {
     const float value = strtof(raw.c_str(), &tail);
     if (tail == raw.c_str() || *tail || !isfinite(value)) continue;
 
+    int slot = -1;
+    if (slotColumn >= 0) {
+      const String rawSlot = csvValue(line, slotColumn);
+      if (rawSlot.isEmpty()) continue;
+      slot = rawSlot.toInt();
+    }
+    readValue(sensor, slot, value);
+  }
+}
+
+void readHeatPumps(DashboardSnapshot &snapshot) {
+  const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
+      "  |> range(start: -5m)\n"
+      "  |> filter(fn: (r) => r._field == \"value\" and "
+      "((r._measurement == \"temperature\" and r.sensor =~ /^(6kw|9kw)-(ta|tr|dt)$/) or "
+      "(r._measurement == \"power\" and r.sensor =~ /^heatpump-(6|9)kw$/)))\n"
+      "  |> group(columns: [\"sensor\"])\n"
+      "  |> sort(columns: [\"_time\"])\n"
+      "  |> last()\n"
+      "  |> keep(columns: [\"sensor\", \"_value\"])\n"
+      "  |> group()";
+  readPumpRows(flux, [&](const String &sensor, int, float value) {
     if (sensor == "heatpump-6kw") snapshot.heatPumps[0].watts = value;
     else if (sensor == "heatpump-9kw") snapshot.heatPumps[1].watts = value;
     else if (sensor == "6kw-ta") snapshot.heatPumps[0].supply = value;
@@ -257,12 +272,39 @@ void readHeatPumps(DashboardSnapshot &snapshot) {
     else if (sensor == "9kw-tr") snapshot.heatPumps[1].returnTemperature = value;
     else if (sensor == "6kw-dt") snapshot.heatPumps[0].delta = value;
     else if (sensor == "9kw-dt") snapshot.heatPumps[1].delta = value;
+  });
+}
+
+void readPumpHistory(DashboardSnapshot &snapshot) {
+  constexpr const char *ranges[] = {"3h", "24h", "7d", "30d"};
+  constexpr const char *windows[] = {"450s", "1h", "7h", "30h"};
+  for (int period = 0; period < PUMP_HISTORY_PERIODS; ++period) {
+    for (auto &pump : snapshot.pumpHistory) {
+      for (float &value : pump[period].supply) value = NAN;
+      for (float &value : pump[period].returnTemperature) value = NAN;
+    }
+    const String flux = "from(bucket: " + quoteFlux(settings().influxBucket) + ")\n"
+        "  |> range(start: -" + String(ranges[period]) + ")\n"
+        "  |> filter(fn: (r) => r._measurement == \"temperature\" and "
+        "r._field == \"value\" and r.sensor =~ /^(6kw|9kw)-(ta|tr)$/)\n"
+        "  |> map(fn: (r) => ({r with slot: int(v: (uint(v: r._time) - uint(v: r._start)) / "
+        "uint(v: duration(v: \"" + String(windows[period]) + "\")))}))\n"
+        "  |> group(columns: [\"sensor\", \"slot\"])\n"
+        "  |> mean()\n"
+        "  |> keep(columns: [\"sensor\", \"slot\", \"_value\"])\n"
+        "  |> group()";
+    readPumpRows(flux, [&](const String &sensor, int slot, float value) {
+      if (slot < 0 || slot >= PUMP_HISTORY_POINTS) return;
+      if (sensor == "6kw-ta") snapshot.pumpHistory[0][period].supply[slot] = value;
+      else if (sensor == "6kw-tr") snapshot.pumpHistory[0][period].returnTemperature[slot] = value;
+      else if (sensor == "9kw-ta") snapshot.pumpHistory[1][period].supply[slot] = value;
+      else if (sensor == "9kw-tr") snapshot.pumpHistory[1][period].returnTemperature[slot] = value;
+    });
   }
 }
 
 void fetchDashboard() {
   DashboardSnapshot snapshot;
-  readHeatPumps(snapshot);
   float value[1];
   snapshot.insideValid = readTemperatureSeries("woonkamer", "2h", nullptr, value, 1);
   if (snapshot.insideValid) snapshot.inside = value[0];
@@ -287,6 +329,8 @@ void fetchDashboard() {
         if (!isnan(point)) point *= windowHours[period];
     }
   }
+  readPumpHistory(snapshot);
+  readHeatPumps(snapshot);
   portENTER_CRITICAL(&dataMux);
   latest = snapshot;
   newData = true;
