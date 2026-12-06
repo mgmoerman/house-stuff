@@ -12,6 +12,12 @@ conditions, six hourly forecasts, and five upcoming days. The
 Matter builds for both panels include IKEA lighting control. The heat-pump and power
 pages can show empty states when their sources are unavailable.
 
+The heat-pump overview reads the latest supply (`-ta`), return (`-tr`),
+and delta (`-dt`) temperatures plus individual power in the configured
+InfluxDB bucket. The `6kw` sensors feed **Woonkamer** and the `9kw` sensors
+feed **Overige ruimtes**. The Home count treats a pump above 300 W as active.
+Readings older than 15 minutes are unavailable.
+
 ## Configure locally
 
 Use the last swipe page, **Instellingen**, to set Wi-Fi in **Algemeen**,
